@@ -3,19 +3,27 @@ defineProps<{ label: string, closed: boolean, vertical: boolean, live: boolean }
 </script>
 
 <template>
-  <span class="plate flex w-17 flex-col items-center px-1.5 pt-1 pb-1.5" :class="{ 'blade-live': live && closed }">
-    <svg viewBox="0 0 56 26" class="h-6.5 w-14" aria-hidden="true">
-      <g :transform="vertical ? 'rotate(90 28 13) translate(8.5 0) scale(0.7 1)' : undefined">
-        <path d="M0 13H13M43 13H56" class="blade-line" />
+  <!-- Beside a vertical cable the words go left and right of the blade -->
+  <span
+    class="plate sign text-[14px] leading-none"
+    :class="[{ 'blade-live': live && closed }, vertical ? 'grid h-13 w-28 grid-cols-[1fr_1.625rem_1fr] items-center px-1.5' : 'grid w-17 grid-cols-[1fr_auto] items-baseline px-1.5 pt-1 pb-1.5']"
+  >
+    <span class="text-left text-highlighted" :class="{ 'order-1': !vertical }">{{ label }}</span>
+    <svg v-if="vertical" viewBox="0 0 26 52" class="h-13 w-6.5 overflow-visible" aria-hidden="true">
+      <g transform="rotate(90) translate(-2 -26)">
+        <path d="M2 13H13M43 13H54" class="blade-line" />
         <circle cx="13" cy="13" r="3.5" class="blade-contact" />
         <circle cx="43" cy="13" r="3.5" class="blade-contact" />
         <path d="M13 13H43" class="blade" :class="{ 'blade-open': !closed }" />
       </g>
     </svg>
-    <span class="sign flex w-full items-baseline justify-between text-[14px] leading-none">
-      <span class="text-highlighted">{{ label }}</span>
-      <span :class="closed ? 'blade-word' : 'text-muted'">{{ closed ? 'Closed' : 'Open' }}</span>
-    </span>
+    <svg v-else viewBox="0 0 56 26" class="col-span-2 h-6.5 w-14 overflow-visible" aria-hidden="true">
+      <path d="M0 13H13M43 13H56" class="blade-line" />
+      <circle cx="13" cy="13" r="3.5" class="blade-contact" />
+      <circle cx="43" cy="13" r="3.5" class="blade-contact" />
+      <path d="M13 13H43" class="blade" :class="{ 'blade-open': !closed }" />
+    </svg>
+    <span class="text-right" :class="[closed ? 'blade-word' : 'text-muted', { 'order-2': !vertical }]">{{ closed ? 'Closed' : 'Open' }}</span>
   </span>
 </template>
 

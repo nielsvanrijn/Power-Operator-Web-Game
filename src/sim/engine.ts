@@ -300,7 +300,10 @@ function drainBatteries(level: LevelDef, state: SimState) {
     if (n.kind !== 'load' || !n.battery) continue
     const load = state.loads[n.id]!
     load.battery = load.supplied ? Math.min(n.battery, load.battery + DT / 2) : Math.max(0, load.battery - DT)
-    if (load.battery < DT / 2) lose(state, { kind: 'battery', load: n.id })
+    if (load.battery < DT / 2) {
+      load.battery = 0
+      lose(state, { kind: 'battery', load: n.id })
+    }
   }
 }
 

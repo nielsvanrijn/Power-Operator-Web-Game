@@ -32,18 +32,20 @@ const needle = computed(() => {
 </script>
 
 <template>
-  <span v-if="node.kind === 'source'" class="plate block w-24 px-2 pt-1.5 pb-1.5 text-center">
-    <svg viewBox="0 0 80 40" class="mx-auto block w-20" aria-hidden="true">
+  <span v-if="node.kind === 'source'" class="plate block px-2 pt-1.5 pb-1.5 text-center" :class="layout === 'tall' ? 'flex w-39 items-center gap-2.5' : 'w-24'">
+    <svg viewBox="0 0 80 40" class="mx-auto block" :class="layout === 'tall' ? 'w-16' : 'w-20'" aria-hidden="true">
       <path d="M8 38a32 32 0 0 1 64 0z" fill="#efe7d2" />
       <path d="M12.3 22 A32 32 0 0 1 67.7 22" fill="none" stroke="#26231a" stroke-width="1.5" stroke-dasharray="1.5 5.2" />
       <path d="M59 13.5 A31 31 0 0 1 67.7 22" fill="none" stroke="#c4452a" stroke-width="4" />
       <path d="M40 38V11" stroke="#26231a" stroke-width="2" class="needle" :style="{ rotate: `${needle}deg` }" />
       <circle cx="40" cy="38" r="4" fill="#26231a" />
     </svg>
-    <span class="sign mt-1 block text-[15px] leading-none text-highlighted">{{ node.label }}</span>
-    <span class="mt-1 block font-mono text-[11px] leading-none text-muted">
-      <template v-if="source!.tripped"><b class="text-error">Tripped</b></template>
-      <template v-else>{{ Math.round(source!.output) }}/{{ node.capacity }} A</template>
+    <span class="block flex-1">
+      <span class="sign mt-1 block text-[15px] leading-none text-highlighted">{{ node.label }}</span>
+      <span class="mt-1 block font-mono text-[11px] leading-none whitespace-nowrap text-muted">
+        <b v-if="source!.tripped" class="text-error">Tripped</b>
+        <template v-else>{{ Math.round(source!.output) }}/{{ node.capacity }} A</template>
+      </span>
     </span>
   </span>
 
@@ -57,7 +59,7 @@ const needle = computed(() => {
       <path :d="`M${knob!.common.x} ${knob!.common.y}L32 32L${knob!.chosen.x} ${knob!.chosen.y}`" class="knob-bar-edge" />
       <path :d="`M${knob!.common.x} ${knob!.common.y}L32 32L${knob!.chosen.x} ${knob!.chosen.y}`" class="knob-bar" :class="{ 'knob-live': knob!.live }" />
     </svg>
-    <span class="sign absolute -top-2.5 -left-2.5 rounded-sm bg-(--well) px-1.5 py-0.5 text-[14px] leading-none text-highlighted">{{ node.label }}</span>
+    <span class="sign absolute -left-2.5 rounded-sm bg-(--well) px-1.5 py-0.5 text-[14px] leading-none text-highlighted" :class="layout === 'tall' ? '-bottom-2.5' : '-top-2.5'">{{ node.label }}</span>
   </span>
 
   <span v-else-if="node.kind === 'load'" class="load plate flex w-25 flex-col items-center px-1.5 pt-1.5 pb-1.5" :class="{ 'load-on': load!.supplied }">
@@ -83,7 +85,7 @@ const needle = computed(() => {
       <template v-else-if="box!.inspected"><UIcon name="i-lucide-check" class="size-3" />Sound</template>
       <template v-else>Closed lid</template>
     </span>
-    <span class="relative mt-1 block text-[11px] leading-none" :class="box!.live ? 'text-primary' : 'text-muted'">{{ box!.live ? 'Live' : box!.isolated ? 'Isolated' : 'Dead' }}</span>
+    <span class="relative mt-1 block text-[11px] leading-none" :class="box!.live ? 'text-primary' : 'text-default'">{{ box!.live ? 'Live' : box!.isolated ? 'Isolated' : 'Dead' }}</span>
   </span>
 
   <span v-else class="earth block w-25 rounded-md p-1">
@@ -119,7 +121,7 @@ const needle = computed(() => {
 
 .box { background: linear-gradient(rgb(255 255 255 / 0.1), transparent 40%), #46554e; }
 .box-water {
-  background: color-mix(in oklab, var(--water) 50%, #1b3a47);
+  background: color-mix(in oklab, var(--water) 26%, #17323e);
   border-top: 2px solid var(--water);
   transition: height 0.2s linear;
 }

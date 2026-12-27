@@ -21,7 +21,7 @@ const started = computed(() => Object.keys(progress.levels).length > 0)
 </script>
 
 <template>
-  <div class="mx-auto flex min-h-dvh max-w-270 flex-col justify-center gap-8 px-4 py-8 sm:px-8 sm:py-10">
+  <div class="mx-auto flex min-h-dvh overflow-clip max-w-270 flex-col justify-center gap-8 px-4 py-8 sm:px-8 sm:py-10">
     <header class="flex items-center justify-between gap-6">
       <div>
         <h1 class="sign text-5xl leading-[0.95] text-highlighted sm:text-7xl">Power Operator</h1>

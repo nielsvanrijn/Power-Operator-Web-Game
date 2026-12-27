@@ -17,7 +17,7 @@ const fire = computed(() => props.line.burnt ? 0.35 : props.line.damage > 0.7 ? 
 <template>
   <InkSmoke :drift="smoke" color="#cfc9bb" :spread="60">
     <FireEmbers :smoulder="fire" :spread="34">
-      <span class="meter block w-20 rounded-[5px] px-1.5 py-1 text-center" :class="{ 'meter-over': over || line.burnt }">
+      <span class="meter block w-24 rounded-[5px] px-1.5 py-1 text-center" :class="{ 'meter-over': over || line.burnt }">
         <span class="flex items-center justify-center gap-1 font-mono text-[11.5px] leading-none whitespace-nowrap">
           <UIcon v-if="over || line.burnt" name="i-lucide-triangle-alert" class="size-3 shrink-0" />
           <template v-if="line.burnt">Burnt</template>

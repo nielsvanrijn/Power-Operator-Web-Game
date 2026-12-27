@@ -21,7 +21,7 @@ export const wetFeet: LevelDef = {
   ],
   hints: [
     'The breaker that trips tells you which half of the ring has the fault. Look for dripping, or open both sides of a box and inspect it.',
-    'With the bad box cut out, close S3 to feed the dark side from the other half. Then reset the breaker if it is not next to the box.',
+    'With the bad box cut out, close S3 to feed the dark side from the other half. If Box 2 is the bad one, leave S3 open and reset the breaker.',
     'The pump station has to have power before the water drops. After the repair, close the switches around the box again.',
   ],
   size: { wide: [12, 7.4], tall: [6, 10.8] },
@@ -36,7 +36,7 @@ export const wetFeet: LevelDef = {
     { id: 'control', kind: 'load', label: 'Control room', icon: 'i-lucide-monitor', demand: 10, at: { wide: [6.8, 3.7], tall: [3, 6.1] } },
   ],
   lines: [
-    { id: 'main', from: 'intake', to: 'ring', capacity: 200, device: { kind: 'breaker', label: 'Main', rating: 160, closed: true } },
+    { id: 'main', from: 'intake', to: 'ring', capacity: 200, device: { kind: 'breaker', label: 'Main', rating: 160, closed: true }, deviceAt: { wide: 0.56 } },
     { id: 'QA', from: 'ring', to: 'X1', capacity: 125, device: { kind: 'breaker', label: 'QA', rating: 100, closed: true }, via: { wide: [[3.3, 1]], tall: [[1, 2.6]] }, deviceAt: { wide: 0.31, tall: 0.73 } },
     { id: 'S1', from: 'X1', to: 'pump', capacity: 125, device: { kind: 'switch', label: 'S1', closed: true } },
     { id: 'S2', from: 'pump', to: 'X2', capacity: 125, device: { kind: 'switch', label: 'S2', closed: true }, via: { wide: [[11.05, 1]], tall: [[1, 10]] }, deviceAt: { wide: 0.76, tall: 0.29 } },

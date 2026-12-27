@@ -34,7 +34,7 @@ const text = computed(() => {
       case 'load': return `Needs ${n.demand} A.${n.battery ? ` Its battery lasts ${n.battery} seconds without power.` : ''}${n.pumps ? ' Pumps a leaking box dry, once that box is dead.' : ''}`
       case 'earth': return 'A crew is working here and the cable is tied to earth. Sending power here is a dead short.'
       case 'selector': return 'Joins the common cable to one of the others.'
-      case 'box': return box.value!.live ? 'Live. Open the switches on both sides before you lift the lid.' : box.value!.inspected ? box.value!.leaking ? 'Water is getting in here.' : 'Dry inside, nothing wrong.' : 'Dead. You can lift the lid and look inside.'
+      case 'box': return box.value!.live ? 'Live. Open the switches on both sides before you lift the lid.' : box.value!.inspected ? box.value!.leaking ? 'Water is getting in here.' : box.value!.repaired ? 'Repaired and closed. It can go back into service.' : 'Dry inside, nothing wrong.' : 'Dead. You can lift the lid and look inside.'
     }
   }
   const l = line.value
@@ -51,12 +51,21 @@ const root = useTemplateRef<HTMLElement>('root')
 /** Moves the keyboard into the panel, to its first action */
 async function focus() {
   await nextTick()
-  root.value?.querySelector<HTMLElement>('button:not(:disabled)')?.focus()
+  root.value?.querySelector<HTMLElement>('[data-actions] button:not(:disabled)')?.focus()
 }
 
 function back() {
   const id = selected.value?.id
   if (id) document.querySelector<HTMLElement>(`[data-part="${id}"]`)?.focus()
+}
+
+/** Fits a fuse; from the keyboard that also returns to the holder on the board */
+function fit(e: MouseEvent, rating: number | null) {
+  if (act({ type: 'fuse', line: line.value!.id, rating }) && e.detail === 0) back()
+}
+
+function repair(id: string) {
+  if (act({ type: 'repair', node: id })) back()
 }
 
 defineExpose({ focus })
@@ -71,7 +80,7 @@ defineExpose({ focus })
       </div>
       <p class="mt-2 text-sm/5">{{ text }}</p>
 
-      <div v-if="line?.device?.kind === 'fuse'" class="mt-3">
+      <div v-if="line?.device?.kind === 'fuse'" data-actions class="mt-3">
         <div class="flex flex-wrap gap-1.5" role="group" aria-label="Fuses in stock">
           <button
             v-for="f in stock"
@@ -80,7 +89,7 @@ defineExpose({ focus })
             class="cartridge"
             :disabled="!f.count"
             :aria-label="`Fit ${f.rating} amp fuse, ${f.count} in stock`"
-            @click="act({ type: 'fuse', line: line.id, rating: f.rating })"
+            @click="fit($event, f.rating)"
           >
             <b class="font-mono text-sm">{{ f.rating }} A</b>
             <span class="text-[11px]">{{ f.count ? `${f.count} left` : 'None' }}</span>
@@ -94,7 +103,7 @@ defineExpose({ focus })
           color="neutral"
           variant="subtle"
           class="mt-2.5"
-          @click="act({ type: 'fuse', line: line.id, rating: null })"
+          @click="fit($event, null)"
         />
       </div>
 
@@ -112,7 +121,7 @@ defineExpose({ focus })
         />
       </div>
 
-      <div v-else-if="node && box" class="mt-3">
+      <div v-else-if="node && box" data-actions class="mt-3">
         <div class="flex flex-wrap items-center gap-2">
           <UButton
             v-if="!box.inspected"
@@ -133,7 +142,7 @@ defineExpose({ focus })
             variant="solid"
             :duration="1500"
             :disabled="!!blocker"
-            @confirm="act({ type: 'repair', node: node.id })"
+            @confirm="repair(node.id)"
           />
         </div>
         <p v-if="box.inspected && box.leaking && blocker" class="mt-2 flex items-center gap-1.5 text-[13px]/5 text-highlighted">
@@ -151,7 +160,7 @@ defineExpose({ focus })
     </template>
     <template v-else>
       <h2 id="inspector-title" class="sign text-lg leading-none text-highlighted">Part details</h2>
-      <p class="mt-2 text-sm/5 text-muted">Pick any part of the board to see what it does. Switches, breakers and junctions work at a press.</p>
+      <p class="mt-2 text-sm/5 text-muted">Press a part of the board to work it, or to read what it does.</p>
     </template>
     <p v-if="refusal" class="mt-3 flex items-start gap-1.5 text-[13px]/5 text-error" role="alert">
       <UIcon name="i-lucide-ban" class="mt-0.5 size-3.5 shrink-0" />{{ refusal }}
@@ -162,7 +171,7 @@ defineExpose({ focus })
 <style>
 .cartridge {
   display: flex;
-  min-width: 4.1rem;
+  min-width: 3.6rem;
   min-height: 2.75rem;
   flex-direction: column;
   align-items: center;

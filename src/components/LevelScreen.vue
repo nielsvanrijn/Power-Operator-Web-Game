@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { clock } from '../composables/clock'
 import { progress } from '../composables/progress'
 import { createGame, provideGame } from '../composables/useGame'
@@ -38,7 +38,20 @@ function restart() {
   clearTimeout(timer)
   reported.value = false
   start()
+  // The dialog that had the focus is gone; the board is where the work is
+  void nextTick(() => document.querySelector<HTMLElement>('[data-part]')?.focus({ preventScroll: true }))
 }
+
+// On a small screen the details panel floats over the board: keep the chosen part clear of it
+watch(game.selected, async (selection) => {
+  await nextTick()
+  const panel = document.querySelector('.inspector')
+  const part = selection && document.querySelector(`[data-part="${selection.id}"]`)
+  if (!panel || !part || getComputedStyle(panel).position !== 'sticky') return
+  const hidden = part.getBoundingClientRect().bottom + 16 - panel.getBoundingClientRect().top
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (hidden > 0) window.scrollBy({ top: hidden, behavior: calm ? 'auto' : 'smooth' })
+})
 
 function onKey(e: KeyboardEvent) {
   if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]')) return
@@ -63,7 +76,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="level mx-auto flex min-h-dvh max-w-400 flex-col gap-2.5 p-2.5 sm:p-3.5 min-[1080px]:h-dvh min-[1080px]:min-h-160 min-[1080px]:overflow-clip">
+  <div class="level mx-auto flex min-h-dvh max-w-400 flex-col gap-2.5 p-2.5 sm:p-3.5 min-[1080px]:h-dvh min-[1080px]:min-h-160 overflow-clip">
     <header class="flex items-center gap-1 sm:gap-2">
       <UButton icon="i-lucide-arrow-left" color="neutral" variant="ghost" aria-label="Back to the desk" @click="emit('leave')" />
       <h1 class="sign min-w-0 truncate text-2xl leading-tight text-highlighted">
@@ -92,7 +105,7 @@ onBeforeUnmount(() => {
       <UButton icon="i-lucide-rotate-ccw" color="neutral" variant="ghost" aria-label="Restart the shift" title="Restart the shift" @click="restart" />
     </header>
 
-    <div class="grid flex-1 gap-2.5 min-[1080px]:min-h-0 min-[1080px]:grid-cols-[minmax(0,1fr)_20rem]">
+    <div class="grid flex-1 gap-2.5 max-[1079px]:content-start min-[1080px]:min-h-0 min-[1080px]:grid-cols-[minmax(0,1fr)_20rem]">
       <main class="flex min-h-0 min-w-0 flex-col gap-2.5">
         <AnnunciatorStrip />
         <div class="relative flex min-h-0 flex-1">
@@ -105,7 +118,7 @@ onBeforeUnmount(() => {
         </div>
       </main>
 
-      <aside class="flex min-h-0 flex-col gap-2.5">
+      <aside class="flex min-h-0 flex-col gap-2.5 max-[1079px]:contents">
         <InspectorPanel ref="inspector" class="inspector" />
         <ObjectivesPanel />
         <section class="panel p-4" aria-labelledby="hints-title">
@@ -129,7 +142,7 @@ onBeforeUnmount(() => {
       </aside>
     </div>
 
-    <BriefingDialog v-if="phase === 'briefing'" :level="level" @start="start" @leave="emit('leave')" />
+    <BriefingDialog v-if="phase === 'briefing'" :level="level" @start="restart" @leave="emit('leave')" />
     <ReportDialog v-if="phase === 'over' && reported" :has-next="hasNext" @retry="restart" @next="emit('next')" @leave="emit('leave')" />
   </div>
 </template>
@@ -137,11 +150,16 @@ onBeforeUnmount(() => {
 <style>
 /* On small screens the part in hand stays within reach of the thumb */
 @media (max-width: 1079px) {
+  .level button[data-slot="base"] {
+    min-width: 2.5rem;
+    min-height: 2.5rem;
+    justify-content: center;
+  }
+
   .inspector {
     position: sticky;
     z-index: 30;
     bottom: 10px;
-    order: -1;
     box-shadow: inset 0 0 0 1px var(--plate-edge), 0 -8px 30px 4px rgb(0 0 0 / 0.55);
   }
 }

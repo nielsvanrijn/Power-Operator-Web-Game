@@ -65,13 +65,13 @@ export function explainLoss(level: LevelDef, loss: LossReason): { title: string,
       return {
         title: `${nodeLabel(level, loss.load)} went dark`,
         cause: 'Its backup battery ran out before power came back.',
-        tip: 'Bring this load back first. The rest can wait: it has no battery to watch.',
+        tip: 'Bring this load back first. The others have no deadline.',
       }
     case 'flood':
       return {
         title: `${nodeLabel(level, loss.box)} flooded`,
         cause: 'The water rose to the top because nothing was pumping.',
-        tip: 'Cut the box out of the ring, then close S3 so the pump station is fed from the other side.',
+        tip: 'Cut the box out of the ring, then get power to the pump station from a side that still works.',
       }
     case 'fuses':
       return {

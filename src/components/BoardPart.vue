@@ -84,7 +84,7 @@ const leaking = computed(() => !!props.node && !!state.value.boxes[props.node.id
 let drip: ReturnType<typeof setInterval> | undefined
 onMounted(() => watch(leaking, (on) => {
   clearInterval(drip)
-  if (on) drip = setInterval(() => water.value?.trigger(undefined, { preset: 'drip' }), 3600)
+  if (on) drip = setInterval(() => water.value?.trigger(undefined, { preset: 'drip', intensity: 0.7 }), 4800)
 }, { immediate: true }))
 onBeforeUnmount(() => clearInterval(drip))
 </script>

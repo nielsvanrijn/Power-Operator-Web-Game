@@ -52,6 +52,11 @@ const left = computed(() => Math.max(0, level.hold - state.value.stable))
   white-space: nowrap;
 }
 
+/* Four windows make two rows of two on a phone */
+@media (max-width: 640px) {
+  .window:first-child:nth-last-child(4), .window:first-child:nth-last-child(4) ~ .window { flex-basis: 40%; }
+}
+
 /* A lit window is a bright tile with dark text: shape and contrast, not only colour */
 .window-lit {
   color: #2a0f07;
