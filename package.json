@@ -1,0 +1,31 @@
+{
+  "name": "power-operator",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && vue-tsc --noEmit",
+    "preview": "vite preview",
+    "typecheck": "vue-tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fontsource/b612": "^6.0.0",
+    "@fontsource/b612-mono": "^6.0.0",
+    "@fontsource/barlow-condensed": "^6.0.0",
+    "@nuxt/ui": "^4.13.3",
+    "@vueuse/core": "^15.1.0",
+    "tailwindcss": "^4.3.5",
+    "vue": "^3.5.48"
+  },
+  "devDependencies": {
+    "@iconify-json/lucide": "^1.2.169",
+    "@types/node": "^26.6.12",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.4.5"
+  }
+}

@@ -1,0 +1,148 @@
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
+import { clock } from '../composables/clock'
+import { progress } from '../composables/progress'
+import { createGame, provideGame } from '../composables/useGame'
+import { timeOf } from '../sim/engine'
+import type { LevelDef } from '../sim/types'
+import AnnunciatorStrip from './AnnunciatorStrip.vue'
+import BriefingDialog from './BriefingDialog.vue'
+import EventLog from './EventLog.vue'
+import InspectorPanel from './InspectorPanel.vue'
+import MimicBoard from './MimicBoard.vue'
+import ObjectivesPanel from './ObjectivesPanel.vue'
+import ReportDialog from './ReportDialog.vue'
+
+const props = defineProps<{ level: LevelDef, hasNext: boolean }>()
+const emit = defineEmits<{ leave: [], next: [] }>()
+
+const game = createGame(props.level)
+provideGame(game)
+const { state, phase, start, togglePause } = game
+
+const inspector = useTemplateRef<InstanceType<typeof InspectorPanel>>('inspector')
+
+const hints = ref(0)
+function hint() {
+  hints.value = Math.min(props.level.hints.length, hints.value + 1)
+}
+
+// The report waits a moment, so the last thing that happened on the board can be seen
+const reported = ref(false)
+let timer: ReturnType<typeof setTimeout> | undefined
+const off = game.on((e) => {
+  if (e.type === 'won' || e.type === 'lost') timer = setTimeout(() => (reported.value = true), e.type === 'won' ? 500 : 1400)
+})
+
+function restart() {
+  clearTimeout(timer)
+  reported.value = false
+  start()
+}
+
+function onKey(e: KeyboardEvent) {
+  if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]')) return
+  if (e.key.toLowerCase() === 'p') togglePause()
+}
+
+function onHide() {
+  if (document.hidden && phase.value === 'running') togglePause()
+}
+
+onMounted(() => {
+  window.scrollTo(0, 0)
+  window.addEventListener('keydown', onKey)
+  document.addEventListener('visibilitychange', onHide)
+})
+onBeforeUnmount(() => {
+  off()
+  clearTimeout(timer)
+  window.removeEventListener('keydown', onKey)
+  document.removeEventListener('visibilitychange', onHide)
+})
+</script>
+
+<template>
+  <div class="level mx-auto flex min-h-dvh max-w-400 flex-col gap-2.5 p-2.5 sm:p-3.5 min-[1080px]:h-dvh min-[1080px]:min-h-160 min-[1080px]:overflow-clip">
+    <header class="flex items-center gap-1 sm:gap-2">
+      <UButton icon="i-lucide-arrow-left" color="neutral" variant="ghost" aria-label="Back to the desk" @click="emit('leave')" />
+      <h1 class="sign min-w-0 truncate text-2xl leading-tight text-highlighted">
+        {{ level.title }}
+      </h1>
+      <span class="ml-auto min-w-14 text-right text-lg tabular-nums text-highlighted" role="timer" :aria-label="`Shift time ${clock(timeOf(state))}`">{{ clock(timeOf(state)) }}</span>
+      <UButton
+        :label="progress.relaxed ? '½×' : '1×'"
+        color="neutral"
+        :variant="progress.relaxed ? 'subtle' : 'ghost'"
+        class="font-mono"
+        :aria-pressed="progress.relaxed"
+        aria-label="Half speed"
+        title="Half speed"
+        @click="progress.relaxed = !progress.relaxed"
+      />
+      <UButton
+        :icon="phase === 'paused' ? 'i-lucide-play' : 'i-lucide-pause'"
+        color="neutral"
+        variant="ghost"
+        :disabled="phase !== 'running' && phase !== 'paused'"
+        :aria-label="phase === 'paused' ? 'Resume' : 'Pause'"
+        :title="phase === 'paused' ? 'Resume (P)' : 'Pause (P)'"
+        @click="togglePause"
+      />
+      <UButton icon="i-lucide-rotate-ccw" color="neutral" variant="ghost" aria-label="Restart the shift" title="Restart the shift" @click="restart" />
+    </header>
+
+    <div class="grid flex-1 gap-2.5 min-[1080px]:min-h-0 min-[1080px]:grid-cols-[minmax(0,1fr)_20rem]">
+      <main class="flex min-h-0 min-w-0 flex-col gap-2.5">
+        <AnnunciatorStrip />
+        <div class="relative flex min-h-0 flex-1">
+          <MimicBoard @inspect="inspector?.focus()" />
+          <div v-if="phase === 'paused'" class="pointer-events-none absolute inset-x-0 top-2 z-20 flex justify-center">
+            <span class="sign flex items-center gap-2 rounded-md bg-(--cream) px-3 py-1.5 text-base text-inverted">
+              <UIcon name="i-lucide-pause" class="size-4" />Clock paused. You can still work the board.
+            </span>
+          </div>
+        </div>
+      </main>
+
+      <aside class="flex min-h-0 flex-col gap-2.5">
+        <InspectorPanel ref="inspector" class="inspector" />
+        <ObjectivesPanel />
+        <section class="panel p-4" aria-labelledby="hints-title">
+          <div class="flex items-center justify-between gap-3">
+            <h2 id="hints-title" class="sign text-lg leading-none text-highlighted">Hints</h2>
+            <UButton
+              v-if="hints < level.hints.length"
+              :label="hints ? 'Next hint' : 'Show a hint'"
+              icon="i-lucide-lightbulb"
+              size="xs"
+              color="neutral"
+              variant="subtle"
+              @click="hint"
+            />
+          </div>
+          <ol v-if="hints" class="mt-2.5 space-y-2 text-sm/5" aria-live="polite">
+            <li v-for="h in level.hints.slice(0, hints)" :key="h">{{ h }}</li>
+          </ol>
+        </section>
+        <EventLog class="flex-1" />
+      </aside>
+    </div>
+
+    <BriefingDialog v-if="phase === 'briefing'" :level="level" @start="start" @leave="emit('leave')" />
+    <ReportDialog v-if="phase === 'over' && reported" :has-next="hasNext" @retry="restart" @next="emit('next')" @leave="emit('leave')" />
+  </div>
+</template>
+
+<style>
+/* On small screens the part in hand stays within reach of the thumb */
+@media (max-width: 1079px) {
+  .inspector {
+    position: sticky;
+    z-index: 30;
+    bottom: 10px;
+    order: -1;
+    box-shadow: inset 0 0 0 1px var(--plate-edge), 0 -8px 30px 4px rgb(0 0 0 / 0.55);
+  }
+}
+</style>

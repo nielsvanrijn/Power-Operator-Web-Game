@@ -1,0 +1,91 @@
+# Power Operator: game design
+
+*Working title. A browser game played entirely through a control-room panel.*
+
+You run the night desk of a small coastal grid. The panel in front of you is the whole game: a mosaic mimic board with cables, junctions, breakers, fuses and meters. Read it, plan a route, throw the switches, and deal with whatever goes wrong.
+
+## Core loop
+
+1. **Read.** The board shows every source, cable, rating and load. Nothing needed for the solution is hidden without a way to find it.
+2. **Set up.** Turn junctions, seat fuses, open or close switches. Planning on a dead board is always safe.
+3. **Energise.** Close a breaker. The board answers at once: current flows, meters move, weak spots warm up.
+4. **Respond.** Heat, trips, leaks and shorts give a warning, then a consequence.
+5. **Hold.** Once every objective is met and nothing is overloaded, the grid must stay stable for a few seconds. Then the shift report comes up and you can go for a cleaner or faster run.
+
+## Rules of the simulation
+
+The simulation runs in fixed steps of 0.1 s, uses no random numbers and no wall-clock time. The same level, seed and inputs always give the same result.
+
+- **Current** follows a linear network model. Loads draw a fixed current, cables have an impedance, and parallel paths share current. Sources supply their island together.
+- **Cables** have a capacity. Above it they heat up, smoke, burn, and finally burn through for good. Heat lags behind load, so there is time to react.
+- **Fuses** blow when loaded above their rating; the further over, the faster. A blown fuse is gone. A fuse rated above its cable does not protect that cable, so the shift cannot be signed off with one.
+- **Breakers** trip on the same principle but can be reset: off first, then on.
+- **Shorts** draw thousands of amps. The smallest protection upstream of the fault opens at once; if there is none, the source itself trips. Closing onto a short trips again.
+- **Junctions** join one common cable to one of several outgoing cables. A path exists only if the junctions at both ends point at it.
+- **Water** raises the level in a leaking junction box. Above 60 % a live box shorts. A dead box can be pumped dry and repaired; a live box cannot be opened.
+
+## Components
+
+| Component | You can | It tells you |
+| --- | --- | --- |
+| Source | – | output against capacity, tripped or not |
+| Junction | turn it | which cable is connected, painted on the knob |
+| Breaker | open, close, reset | load against rating, off / on / tripped |
+| Fuse holder | pull or seat a fuse from stock | rating, load, intact / blown / empty |
+| Switch | open, close | open or closed blade, no protection |
+| Junction box | inspect, repair | insulation, water level, live or dead |
+| Load | – | demand, supplied or not, backup battery left |
+| Earthed site | keep it dead | crew at work: energising it is a dead short |
+
+## Winning and losing
+
+**Win** by meeting all objectives with nothing overloaded or shorted and no fuse larger than its cable, and holding that for the time the level asks.
+
+**Lose** when a cable burns through, a backup battery runs empty, a cellar floods, or the remaining fuses can no longer solve the level. Every loss names its cause and gives one concrete tip; a retry is one press away. A tripped breaker alone never ends a shift.
+
+**Grade**, up to three lamps: shift completed, clean work (no more trips and blown fuses than the level allows), and finished under par time.
+
+## What the effects mean
+
+| Effect | Meaning |
+| --- | --- |
+| Electric arcs | contacts closing, trips, shorts, a blown fuse |
+| Smoke | a cable is above its capacity; first warning |
+| Fire | that cable is about to burn through |
+| Water | this junction box is leaking |
+| Fireworks | shift completed |
+
+Every effect repeats something the board also says in text, shape and icon. Frost is reserved for coolant levels. Starlight, psychic force and sand have no meaning on a grid, so they stay out.
+
+## Interface principles
+
+- State before spectacle: current, rating and status are always readable, with effects around a component and never over its text for long.
+- Danger is never colour alone: always an icon, a word or a shape as well.
+- Mouse, touch and keyboard are equal. The board has a wide layout and a tall one for phones.
+- Reduced motion replaces particles with a brief glow. No full-screen flashing.
+- The clock can be paused or run at half speed, and planning is never punished.
+
+## Teaching
+
+Each level introduces one idea and combines it with the previous ones. The briefing names the idea in two or three sentences; hints reveal the reasoning one step at a time.
+
+## Levels
+
+| # | Level | New idea | Status |
+| --- | --- | --- | --- |
+| 1 | **First Light** | Route power through the right junctions, around two earthed sites | playable |
+| 2 | **Short Supply** | Divide loads over limited cables and fit the right fuse in each holder | playable |
+| 3 | **Wet Feet** | A leaking junction box shorts a ring: find, isolate, reroute, pump dry, repair | playable |
+| 4 | **Two Hands** | Two generators; parallel cables share load, so one overloaded line can be relieved | idea |
+| 5 | **Evening Peak** | Demand changes through the shift; reroute without dropping a critical load | idea |
+| 6 | **First to Trip** | Selectivity: choose ratings so a fault takes out one street, not the town | idea |
+| 7 | **Cold Start** | Restart a dead grid from one small generator; motors draw extra on starting | idea |
+| 8 | **Deep Freeze** | Coolant keeps an undersized cable alive; too much freezes the switches (frost) | idea |
+| 9 | **Loose Contact** | An intermittent fault: arcing shows up only under load, so test section by section | idea |
+| 10 | **Salt Storm** | Wet Feet at scale: several leaks, one pump, and a choice about who goes dark first | idea |
+| 11 | **Island Mode** | The mainland link fails; balance local supply and demand on batteries | idea |
+| 12 | **Night Shift** | A long shift from generated faults, seeded, to replay for a score | idea |
+
+## Outside the first version
+
+Sound, a level editor, more effects and online scores. The level format is plain data, so an editor or generator can come later without changing the simulation.

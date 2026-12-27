@@ -1,0 +1,102 @@
+@import "tailwindcss";
+@import "@nuxt/ui";
+
+@theme {
+  --font-sans: "B612", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "B612 Mono", ui-monospace, monospace;
+  --font-sign: "Barlow Condensed", "Arial Narrow", sans-serif;
+}
+
+:root, .dark {
+  --room: #0f1715;
+  --desk: #18231f;
+  --desk-edge: #2c3b36;
+  --enamel: #213632;
+  --plate: #30463f;
+  --plate-edge: #4a625a;
+  --well: #14201d;
+  --cream: #f1ead8;
+  --engraved: #b7c2b4;
+  --cable: #6d827a;
+  --live: #ffcf5c;
+  --alarm: #ff7a59;
+  --water: #7ccdeb;
+
+  --ui-bg: var(--desk);
+  --ui-bg-muted: var(--well);
+  --ui-bg-elevated: #24322d;
+  --ui-bg-accented: #31423c;
+  --ui-border: var(--desk-edge);
+  --ui-border-muted: var(--desk-edge);
+  --ui-border-accented: var(--plate-edge);
+  --ui-text: #dcd8c8;
+  --ui-text-muted: var(--engraved);
+  --ui-text-dimmed: #8fa097;
+  --ui-text-toned: #dcd8c8;
+  --ui-text-highlighted: var(--cream);
+  --ui-text-inverted: #1b1a12;
+  --ui-primary: var(--live);
+  --ui-error: var(--alarm);
+  --ui-info: var(--water);
+  --ui-radius: 0.3rem;
+}
+
+html {
+  background: var(--room);
+  scrollbar-color: var(--plate-edge) transparent;
+}
+
+body {
+  min-height: 100dvh;
+  overflow-x: clip;
+  background: var(--room);
+  color: var(--ui-text);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button { touch-action: manipulation; }
+
+/* Engraved labels, as on the panel itself */
+.sign {
+  font-family: var(--font-sign);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.panel {
+  border-radius: 10px;
+  background: var(--desk);
+  box-shadow: inset 0 0 0 1px var(--desk-edge), inset 0 1px 0 rgb(255 255 255 / 0.05);
+}
+
+/* A module screwed onto the mimic board */
+.plate {
+  border-radius: 6px;
+  background: linear-gradient(rgb(255 255 255 / 0.06), transparent 40%), var(--plate);
+  box-shadow: inset 0 0 0 1px var(--plate-edge), 0 2px 0 rgb(0 0 0 / 0.35), 0 5px 10px -4px rgb(0 0 0 / 0.5);
+}
+
+button.plate { cursor: pointer; }
+button.plate:hover { box-shadow: inset 0 0 0 1px var(--engraved), 0 2px 0 rgb(0 0 0 / 0.35), 0 5px 10px -4px rgb(0 0 0 / 0.5); }
+button.plate:active { translate: 0 1px; }
+
+.part:focus-visible {
+  outline: 3px solid var(--cream);
+  outline-offset: 3px;
+}
+
+.part[data-selected="true"] {
+  outline: 2px dashed var(--cream);
+  outline-offset: 3px;
+}
+
+.part[data-selected="true"]:focus-visible { outline: 3px solid var(--cream); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation: none !important;
+    transition-duration: 0s !important;
+  }
+}
