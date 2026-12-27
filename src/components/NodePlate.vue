@@ -34,7 +34,7 @@ const needle = computed(() => {
 <template>
   <span v-if="node.kind === 'source'" class="plate block px-2 pt-1.5 pb-1.5 text-center" :class="layout === 'tall' ? 'flex w-39 items-center gap-2.5' : 'w-24'">
     <svg viewBox="0 0 80 40" class="mx-auto block" :class="layout === 'tall' ? 'w-16' : 'w-20'" aria-hidden="true">
-      <path d="M8 38a32 32 0 0 1 64 0z" fill="#efe7d2" />
+      <path d="M8 38a32 32 0 0 1 64 0z" fill="url(#dial)" stroke="url(#brass)" stroke-width="2.5" />
       <path d="M12.3 22 A32 32 0 0 1 67.7 22" fill="none" stroke="#26231a" stroke-width="1.5" stroke-dasharray="1.5 5.2" />
       <path d="M59 13.5 A31 31 0 0 1 67.7 22" fill="none" stroke="#c4452a" stroke-width="4" />
       <path d="M40 38V11" stroke="#26231a" stroke-width="2" class="needle" :style="{ rotate: `${needle}deg` }" />
@@ -53,7 +53,8 @@ const needle = computed(() => {
 
   <span v-else-if="node.kind === 'selector'" class="relative block size-16">
     <svg viewBox="0 0 64 64" class="knob block size-16" aria-hidden="true">
-      <circle cx="32" cy="32" r="31" class="knob-ring" />
+      <circle cx="32" cy="32" r="30.5" class="knob-ring" />
+      <circle cx="32" cy="32" r="27.5" class="knob-well" />
       <circle v-for="(p, i) in knob!.ports" :key="i" :cx="p.x + (32 - p.x) * 0.16" :cy="p.y + (32 - p.y) * 0.16" r="3.2" class="knob-port" />
       <circle cx="32" cy="32" r="22" class="knob-cap" />
       <path :d="`M${knob!.common.x} ${knob!.common.y}L32 32L${knob!.chosen.x} ${knob!.chosen.y}`" class="knob-bar-edge" />
@@ -62,9 +63,9 @@ const needle = computed(() => {
     <span class="sign absolute -left-2.5 rounded-sm bg-(--well) px-1.5 py-0.5 text-[14px] leading-none text-highlighted" :class="layout === 'tall' ? '-bottom-2.5' : '-top-2.5'">{{ node.label }}</span>
   </span>
 
-  <span v-else-if="node.kind === 'load'" class="load plate flex w-25 flex-col items-center px-1.5 pt-1.5 pb-1.5" :class="{ 'load-on': load!.supplied }">
+  <span v-else-if="node.kind === 'load'" class="load plate flex w-25 flex-col items-center px-1.5 py-1.5" :class="{ 'load-on': load!.supplied }">
     <span class="flex items-center gap-1.5">
-      <UIcon :name="node.icon" class="load-icon size-5" />
+      <span class="jewel"><UIcon :name="node.icon" class="size-4.5" /></span>
       <span class="font-mono text-[11.5px] text-muted">{{ node.demand }} A</span>
     </span>
     <span class="sign mt-1 text-[15px] leading-none whitespace-nowrap text-highlighted">{{ node.label }}</span>
@@ -105,21 +106,40 @@ const needle = computed(() => {
   transition: rotate 0.35s cubic-bezier(0.3, 1.4, 0.5, 1);
 }
 
-.bus { background: linear-gradient(rgb(255 255 255 / 0.18), transparent 50%, rgb(0 0 0 / 0.2)), #5d6f62; }
+.bus { background: linear-gradient(160deg, #7d6a45, #59482b 45%, #35291a); }
 
-.knob-ring { fill: var(--plate); stroke: var(--plate-edge); stroke-width: 1.5; }
+.knob { filter: drop-shadow(0 6px 5px rgb(0 0 0 / 0.55)); }
+.knob-ring { fill: url(#brass); stroke: #0c1412; }
+.knob-well { fill: #141b18; }
 .knob-port { fill: var(--well); stroke: var(--engraved); stroke-width: 1.2; }
-.knob-cap { fill: #1a2824; stroke: rgb(255 255 255 / 0.14); }
+.knob-cap { fill: url(#steel); stroke: #0a0f0d; stroke-width: 1.5; }
 .knob-bar, .knob-bar-edge { fill: none; stroke-linejoin: round; stroke-width: 7; stroke: var(--cream); }
 .knob-bar-edge { stroke-width: 12; stroke: #0c1412; }
 .knob-live { stroke: var(--live); }
 
-.load-icon { color: var(--cable); }
+/* A glass lamp in a brass ring, with the site's symbol etched in it */
+.jewel {
+  display: grid;
+  width: 1.75rem;
+  height: 1.75rem;
+  place-items: center;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  color: #a9b8b0;
+  background: radial-gradient(70% 45% at 50% 12%, rgb(255 255 255 / 0.3), transparent) padding-box, linear-gradient(#0f1614, #33433d) padding-box, var(--brass) border-box;
+  box-shadow: 0 2px 4px rgb(0 0 0 / 0.6);
+}
 .load-state { color: var(--engraved); }
-.load-on { box-shadow: inset 0 0 0 1.5px var(--live), 0 2px 0 rgb(0 0 0 / 0.35), 0 0 18px -4px color-mix(in oklab, var(--live) 45%, transparent); }
-.load-on .load-icon, .load-on .load-state { color: var(--live); }
+.load-on { box-shadow: inset 0 0 0 3px #131917, inset 0 0 14px -2px color-mix(in oklab, var(--live) 45%, transparent), 0 2px 0 #0a100e, 0 0 20px -3px color-mix(in oklab, var(--live) 55%, transparent); }
+.load-on::after { background: var(--live); }
+.load-on .load-state { color: var(--live); }
+.load-on .jewel {
+  color: #2b1a02;
+  background: radial-gradient(70% 45% at 50% 12%, #fffdf2, transparent) padding-box, radial-gradient(circle at 50% 100%, #ffeeb0, transparent 65%) padding-box, linear-gradient(#d18a1a, #ffc648) padding-box, var(--brass) border-box;
+  box-shadow: 0 0 12px var(--live);
+}
 
-.box { background: linear-gradient(rgb(255 255 255 / 0.1), transparent 40%), #46554e; }
+.box { background: linear-gradient(160deg, #6a746e, #47504c 40%, #2f3633); }
 .box-water {
   background: color-mix(in oklab, var(--water) 26%, #17323e);
   border-top: 2px solid var(--water);
@@ -130,7 +150,8 @@ const needle = computed(() => {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: linear-gradient(45deg, transparent 42%, #1a221f 42% 58%, transparent 58%), #a9b3a6;
+  background: linear-gradient(45deg, transparent 42%, #2a1d0c 42% 58%, transparent 58%), radial-gradient(circle at 35% 30%, #f0d9a4, #8a6630);
+  box-shadow: 0 1px 1px rgb(0 0 0 / 0.6);
 }
 .box-screw:nth-of-type(1) { top: 5px; left: 5px; }
 .box-screw:nth-of-type(2) { top: 5px; right: 5px; }

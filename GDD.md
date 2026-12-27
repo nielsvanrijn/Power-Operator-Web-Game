@@ -57,6 +57,10 @@ The simulation runs in fixed steps of 0.1 s, uses no random numbers and no wall-
 
 Every effect repeats something the board also says in text, shape and icon. Frost is reserved for coolant levels. Starlight, psychic force and sand have no meaning on a grid, so they stay out.
 
+## Look
+
+A well-kept old control room: patinated metal panels, dark steel modules with brass rims, bakelite levers, ceramic fuses and glass lamps with the site's symbol in them. Materials give depth; only live parts and alarms are bright, so the state of the grid stands out from the metal.
+
 ## Interface principles
 
 - State before spectacle: current, rating and status are always readable, with effects around a component and never over its text for long.

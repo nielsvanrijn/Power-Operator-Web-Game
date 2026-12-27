@@ -14,6 +14,7 @@ defineProps<{ label: string, closed: boolean, vertical: boolean, live: boolean }
         <path d="M2 13H13M43 13H54" class="blade-line" />
         <circle cx="13" cy="13" r="3.5" class="blade-contact" />
         <circle cx="43" cy="13" r="3.5" class="blade-contact" />
+        <path d="M13 13H43" class="blade blade-edge" :class="{ 'blade-open': !closed }" />
         <path d="M13 13H43" class="blade" :class="{ 'blade-open': !closed }" />
       </g>
     </svg>
@@ -21,7 +22,8 @@ defineProps<{ label: string, closed: boolean, vertical: boolean, live: boolean }
       <path d="M0 13H13M43 13H56" class="blade-line" />
       <circle cx="13" cy="13" r="3.5" class="blade-contact" />
       <circle cx="43" cy="13" r="3.5" class="blade-contact" />
-      <path d="M13 13H43" class="blade" :class="{ 'blade-open': !closed }" />
+      <path d="M13 13H43" class="blade blade-edge" :class="{ 'blade-open': !closed }" />
+        <path d="M13 13H43" class="blade" :class="{ 'blade-open': !closed }" />
     </svg>
     <span class="text-right" :class="[closed ? 'blade-word' : 'text-muted', { 'order-2': !vertical }]">{{ closed ? 'Closed' : 'Open' }}</span>
   </span>
@@ -36,20 +38,22 @@ defineProps<{ label: string, closed: boolean, vertical: boolean, live: boolean }
 
 .blade {
   stroke: var(--cream);
+  stroke-width: 5;
   stroke-linecap: round;
   transform-origin: 13px 13px;
   transition: rotate 0.18s cubic-bezier(0.4, 0, 0.5, 1.4);
 }
 
-.blade-open { rotate: -28deg; }
+.blade-open { rotate: -21deg; }
 
 .blade-contact {
   fill: var(--well);
-  stroke: var(--cream);
-  stroke-width: 2;
+  stroke: #d3ad6c;
+  stroke-width: 2.4;
 }
 
 .blade-live .blade, .blade-live .blade-line { stroke: var(--live); }
+.blade.blade-edge { stroke: rgb(0 0 0 / 0.55); stroke-width: 8; }
 .blade-live .blade-word { color: var(--live); }
 .blade-word { color: var(--cream); }
 </style>

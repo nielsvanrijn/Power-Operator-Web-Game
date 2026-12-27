@@ -12,10 +12,13 @@
   --desk: #18231f;
   --desk-edge: #2c3b36;
   --enamel: #213632;
-  --plate: #30463f;
-  --plate-edge: #4a625a;
+  --plate: #2d3432;
+  --plate-edge: #55625c;
   --well: #14201d;
   --cream: #f1ead8;
+  --brass: linear-gradient(155deg, #f0d9a4, #a37d42 22%, #6b4d25 48%, #c9a160 66%, #7a5a2e 84%, #d9b878);
+  --brass-tube: linear-gradient(#8a6630, #f3dda6 28%, #b98d4c 52%, #6b4a20);
+  --steel: #343b38;
   --engraved: #b7c2b4;
   --cable: #6d827a;
   --live: #ffcf5c;
@@ -67,19 +70,32 @@ button { touch-action: manipulation; }
 
 .panel {
   border-radius: 10px;
-  background: var(--desk);
-  box-shadow: inset 0 0 0 1px var(--desk-edge), inset 0 1px 0 rgb(255 255 255 / 0.05);
+  background: linear-gradient(170deg, #202c28, var(--desk) 45%, #131c19);
+  box-shadow: inset 0 0 0 1px var(--desk-edge), inset 0 1px 0 rgb(255 255 255 / 0.09), 0 8px 18px -10px rgb(0 0 0 / 0.7);
 }
 
 /* A module screwed onto the mimic board */
 .plate {
-  border-radius: 6px;
-  background: linear-gradient(rgb(255 255 255 / 0.06), transparent 40%), var(--plate);
-  box-shadow: inset 0 0 0 1px var(--plate-edge), 0 2px 0 rgb(0 0 0 / 0.35), 0 5px 10px -4px rgb(0 0 0 / 0.5);
+  position: relative;
+  border-radius: 7px;
+  background: linear-gradient(160deg, #48514d, var(--steel) 38%, #222826);
+  box-shadow: inset 0 0 0 3px #131917, inset 0 5px 6px -3px rgb(255 255 255 / 0.22), 0 2px 0 #0a100e, 0 9px 12px -3px rgb(0 0 0 / 0.65);
+}
+
+/* Brass bezel, masked down to its rim */
+.plate::after {
+  position: absolute;
+  inset: 0;
+  padding: 2px;
+  border-radius: inherit;
+  background: var(--brass);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  content: "";
+  pointer-events: none;
 }
 
 button.plate { cursor: pointer; }
-button.plate:hover { box-shadow: inset 0 0 0 1px var(--engraved), 0 2px 0 rgb(0 0 0 / 0.35), 0 5px 10px -4px rgb(0 0 0 / 0.5); }
+.part:hover .plate::after, button.plate:hover::after { filter: brightness(1.3); }
 button.plate:active { translate: 0 1px; }
 
 .part:focus-visible {

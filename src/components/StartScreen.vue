@@ -92,7 +92,7 @@ const started = computed(() => Object.keys(progress.levels).length > 0)
   height: 6rem;
   border-radius: 6px;
   background: var(--well);
-  box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.6);
+  box-shadow: inset 0 3px 9px rgb(0 0 0 / 0.85), 0 1px 0 rgb(255 255 255 / 0.16);
 }
 
 .desk-lever {
@@ -100,8 +100,8 @@ const started = computed(() => Object.keys(progress.levels).length > 0)
   inset: 6px 8px auto;
   height: 2.4rem;
   border-radius: 5px;
-  background: repeating-linear-gradient(rgb(0 0 0 / 0.3) 0 2px, transparent 2px 6px) 50% 50% / 50% 16px no-repeat, linear-gradient(#fbf5e4, #cfc8b3);
-  box-shadow: 0 3px 6px rgb(0 0 0 / 0.5);
+  background: repeating-linear-gradient(rgb(0 0 0 / 0.3) 0 2px, transparent 2px 6px) 50% 50% / 50% 16px no-repeat, linear-gradient(#fffaf0, #e6dcc2 45%, #a89d80);
+  box-shadow: 0 5px 8px rgb(0 0 0 / 0.65), inset 0 0 0 1px #fffdf2;
   translate: 0 2.85rem;
   transition: translate 0.18s cubic-bezier(0.5, 0, 0.6, 1.4);
 }
@@ -111,7 +111,7 @@ const started = computed(() => Object.keys(progress.levels).length > 0)
 
 .shift { cursor: pointer; }
 .shift:hover { box-shadow: inset 0 0 0 1px var(--engraved); }
-.shift-board { background: var(--enamel); }
-.shift-node { fill: var(--plate); stroke: var(--plate-edge); stroke-width: 2; }
+.shift-board { background: url("../assets/board-tiles.svg") 0 0 / 192px; box-shadow: inset 0 -6px 12px -4px rgb(0 0 0 / 0.5); }
+.shift-node { fill: var(--steel); stroke: #a37d42; stroke-width: 2.5; }
 .shift-lit .shift-node { stroke: var(--live); }
 </style>

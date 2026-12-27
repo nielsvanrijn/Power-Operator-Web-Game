@@ -35,8 +35,9 @@ onBeforeUnmount(() => timers.forEach(clearTimeout))
 <template>
   <DeskDialog labelledby="report-title" @cancel="emit('leave')">
     <template v-if="won">
-      <Fireworks ref="fireworks" class="w-full">
-        <div class="flex w-full items-end justify-between gap-4">
+      <div class="-mx-5 -mt-5 sm:-mx-7 sm:-mt-7">
+        <Fireworks ref="fireworks" class="w-full">
+        <div class="flex w-full items-end justify-between gap-4 rounded-t-[10px] px-5 pt-5 sm:px-7 sm:pt-7">
           <div>
             <p class="text-sm text-muted">Shift {{ level.number }}, {{ level.title }}</p>
             <h1 id="report-title" class="sign mt-1 text-4xl leading-none text-highlighted">Shift completed</h1>
@@ -46,6 +47,7 @@ onBeforeUnmount(() => timers.forEach(clearTimeout))
           </span>
         </div>
       </Fireworks>
+      </div>
       <ul class="mt-6 divide-y divide-default rounded-md bg-(--well) px-4">
         <li v-for="r in rows" :key="r.text" class="flex items-center gap-2.5 py-2.5 text-sm">
           <UIcon :name="r.done ? 'i-lucide-check' : 'i-lucide-minus'" class="size-4 shrink-0" :class="r.done ? 'text-primary' : 'text-dimmed'" />
@@ -77,12 +79,12 @@ onBeforeUnmount(() => timers.forEach(clearTimeout))
 .lamp {
   display: inline-block;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, rgb(255 255 255 / 0.25), transparent 45%), #26332e;
-  box-shadow: inset 0 0 0 2px #55665e, inset 0 -3px 5px rgb(0 0 0 / 0.4);
+  border: 2px solid transparent;
+  background: radial-gradient(circle at 35% 25%, rgb(255 255 255 / 0.35), transparent 40%) padding-box, linear-gradient(#141b18, #2b3833) padding-box, var(--brass) border-box;
 }
 
 .lamp-on {
-  background: radial-gradient(circle at 35% 30%, #fffbe9, transparent 50%), var(--live);
-  box-shadow: inset 0 0 0 2px #fff0c2, 0 0 14px -1px var(--live);
+  background: radial-gradient(circle at 35% 25%, #fffdf2, transparent 38%) padding-box, radial-gradient(circle at 50% 95%, #ffe9a3, transparent 60%) padding-box, linear-gradient(#c47d12, #ffc13d) padding-box, var(--brass) border-box;
+  box-shadow: 0 0 14px -1px var(--live);
 }
 </style>

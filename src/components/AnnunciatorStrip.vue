@@ -39,8 +39,8 @@ const left = computed(() => Math.max(0, level.hold - state.value.stable))
   padding: 6px 10px;
   border-radius: 4px;
   color: #8fa097;
-  background: var(--well);
-  box-shadow: inset 0 0 0 1px var(--desk-edge), inset 0 2px 5px rgb(0 0 0 / 0.4);
+  background: linear-gradient(#0d1412, #1b2623);
+  box-shadow: inset 0 0 0 1px #5f4f33, inset 0 3px 6px rgb(0 0 0 / 0.6), 0 1px 0 rgb(255 255 255 / 0.07);
 }
 
 .window-detail {

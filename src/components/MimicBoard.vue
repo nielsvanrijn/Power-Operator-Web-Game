@@ -59,6 +59,17 @@ function onKeydown(e: KeyboardEvent) {
   <section ref="frame" class="board relative w-full rounded-lg" aria-label="Mimic board" @keydown="onKeydown">
     <div v-if="width" class="relative" :style="{ height: `${boardHeight}px` }">
       <svg class="absolute inset-0 size-full" aria-hidden="true">
+        <defs>
+          <linearGradient id="brass" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#f0d9a4" /><stop offset="0.25" stop-color="#a37d42" /><stop offset="0.5" stop-color="#6b4d25" /><stop offset="0.7" stop-color="#c9a160" /><stop offset="1" stop-color="#7a5a2e" />
+          </linearGradient>
+          <radialGradient id="steel" cx="0.35" cy="0.25" r="0.9">
+            <stop offset="0" stop-color="#5c6661" /><stop offset="0.5" stop-color="#303734" /><stop offset="1" stop-color="#171c1a" />
+          </radialGradient>
+          <linearGradient id="dial" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#fbf4e0" /><stop offset="1" stop-color="#d8cba9" />
+          </linearGradient>
+        </defs>
         <CableLayer :level="level" :layout="layout" :ux="ux" :uy="uy" :state="state" />
       </svg>
       <div v-for="n in level.nodes" :key="n.id" class="absolute flex -translate-1/2" :style="place(n.at[layout])">
@@ -75,13 +86,9 @@ function onKeydown(e: KeyboardEvent) {
 </template>
 
 <style>
-/* Enamel tiles, as on a mosaic control panel */
+/* Patinated panels in a brass-edged frame */
 .board {
-  background:
-    linear-gradient(rgb(0 0 0 / 0.22) 1px, transparent 1px) 0 0 / 30px 30px,
-    linear-gradient(90deg, rgb(0 0 0 / 0.22) 1px, transparent 1px) 0 0 / 30px 30px,
-    linear-gradient(rgb(255 255 255 / 0.035) 1px, transparent 1px) 0 1px / 30px 30px,
-    var(--enamel);
-  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.5), 0 0 0 1px var(--desk-edge);
+  background: radial-gradient(120% 90% at 50% 20%, transparent 45%, rgb(0 0 0 / 0.42)), url("../assets/board-tiles.svg") 0 0 / 256px;
+  box-shadow: inset 0 0 0 1px #0a100e, inset 0 6px 16px rgb(0 0 0 / 0.55), 0 0 0 1px #8a6c3c, 0 0 0 3px #1a211e;
 }
 </style>

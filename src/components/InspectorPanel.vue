@@ -179,7 +179,8 @@ defineExpose({ focus })
   border-radius: 5px;
   color: #26231a;
   line-height: 1.25;
-  background: linear-gradient(rgb(255 255 255 / 0.4), transparent 45%, rgb(0 0 0 / 0.16)), linear-gradient(90deg, #c49a5a 0 7px, #efe7d2 7px calc(100% - 7px), #c49a5a calc(100% - 7px));
+  background: var(--brass-tube) 0 0 / 7px 100% no-repeat, var(--brass-tube) 100% 0 / 7px 100% no-repeat, linear-gradient(#d9cfb4, #fffaf0 28%, #ece2c9 60%, #b5a98a);
+  box-shadow: 0 2px 4px rgb(0 0 0 / 0.55);
   cursor: pointer;
 }
 

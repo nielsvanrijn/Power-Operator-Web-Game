@@ -23,11 +23,13 @@ function flowClass(flow: number, capacity: number) {
     <path :d="s.whole" class="cable-halo" />
     <path :d="s.whole" class="cable-groove" />
     <path :d="s.whole" class="cable-core" :class="{ 'cable-live': lit }" />
+    <path v-if="!state" :d="s.whole" class="cable-shine" />
     <template v-if="state">
       <path v-if="Math.abs(state.lines[s.id]!.flow) > s.capacity * 1.000001" :d="s.whole" class="cable-over" />
       <template v-for="(d, i) in s.halves" :key="i">
         <path v-if="state.lines[s.id]!.hot[i]" :d="d" class="cable-core cable-live" />
       </template>
+      <path :d="s.whole" class="cable-shine" />
       <path v-if="flowClass(state.lines[s.id]!.flow, s.capacity)" :d="s.whole" :class="flowClass(state.lines[s.id]!.flow, s.capacity)" />
       <path v-if="state.lines[s.id]!.burnt" :d="s.whole" class="cable-burnt" />
     </template>
@@ -35,13 +37,14 @@ function flowClass(flow: number, capacity: number) {
 </template>
 
 <style>
-.cable-halo { stroke: var(--enamel); stroke-width: 17; }
-.cable-groove { stroke: #101b18; stroke-width: 10; }
-.cable-core { stroke: var(--cable); stroke-width: 5; }
+.cable-halo { stroke: #40584f; stroke-width: 15; }
+.cable-groove { stroke: #0b1210; stroke-width: 12; }
+.cable-core { stroke: var(--cable); stroke-width: 6.5; }
+.cable-shine { stroke: rgb(255 255 255 / 0.35); stroke-width: 1.4; translate: -1.2px -1.2px; }
 .cable-live { stroke: var(--live); }
 .cable-flow {
-  stroke: #7a5a12;
-  stroke-width: 2.4;
+  stroke: #6b4a08;
+  stroke-width: 2.8;
   stroke-dasharray: 5 13;
   stroke-linecap: round;
   animation: cable-flow 0.9s linear infinite;

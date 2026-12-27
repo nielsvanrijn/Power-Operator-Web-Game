@@ -35,15 +35,15 @@ const word = computed(() => ({ on: 'On', off: 'Off', tripped: 'Trip' })[state.va
 
 .breaker-slot {
   background: var(--well);
-  box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.6);
+  box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.85), 0 1px 0 rgb(255 255 255 / 0.16);
   transition: background-color 0.15s;
 }
 
 /* Up is on, down is off, a trip leaves the lever halfway */
 .breaker-lever {
   top: 2px;
-  background: repeating-linear-gradient(rgb(0 0 0 / 0.35) 0 1px, transparent 1px 4px) 50% 50% / 60% 9px no-repeat, linear-gradient(#fbf5e4, #cfc8b3);
-  box-shadow: 0 2px 3px rgb(0 0 0 / 0.5);
+  background: repeating-linear-gradient(rgb(0 0 0 / 0.35) 0 1px, transparent 1px 4px) 50% 50% / 60% 9px no-repeat, linear-gradient(#fffaf0, #e6dcc2 45%, #a89d80);
+  box-shadow: 0 3px 4px rgb(0 0 0 / 0.65), inset 0 0 0 0.5px #fffdf2;
   translate: 0 28px;
   transition: translate 0.16s cubic-bezier(0.5, 0, 0.6, 1.4);
 }

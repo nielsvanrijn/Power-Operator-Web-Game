@@ -30,21 +30,22 @@ const state = computed(() => props.device.rating === null ? 'empty' : props.devi
 <style>
 .fuse-clips {
   background: var(--well);
-  box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.6);
+  box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.85), 0 1px 0 rgb(255 255 255 / 0.16);
 }
 
 .fuse-empty .fuse-clips {
-  background: linear-gradient(90deg, #b08d57 0 7px, transparent 7px calc(100% - 7px), #b08d57 calc(100% - 7px)) 0 50% / 100% 12px no-repeat, var(--well);
+  background: var(--brass-tube) 0 50% / 7px 12px no-repeat, var(--brass-tube) 100% 50% / 7px 12px no-repeat, var(--well);
 }
 
 .fuse-body {
   border-radius: 3px;
   color: #26231a;
-  background: linear-gradient(rgb(255 255 255 / 0.45), transparent 45%, rgb(0 0 0 / 0.22)), linear-gradient(90deg, #c49a5a 0 9px, #efe7d2 9px calc(100% - 9px), #c49a5a calc(100% - 9px));
+  background: var(--brass-tube) 0 0 / 9px 100% no-repeat, var(--brass-tube) 100% 0 / 9px 100% no-repeat, linear-gradient(#d9cfb4, #fffaf0 28%, #ece2c9 55%, #a99d7f);
+  box-shadow: 0 2px 3px rgb(0 0 0 / 0.6);
 }
 
 .fuse-blown .fuse-body {
   color: var(--alarm);
-  background: linear-gradient(rgb(255 255 255 / 0.15), transparent 45%), linear-gradient(90deg, #7a6038 0 9px, #2a2620 9px calc(100% - 9px), #7a6038 calc(100% - 9px));
+  background: linear-gradient(90deg, rgb(0 0 0 / 0.4) 9px, transparent 9px calc(100% - 9px), rgb(0 0 0 / 0.4) calc(100% - 9px)), var(--brass-tube) 0 0 / 9px 100% no-repeat, var(--brass-tube) 100% 0 / 9px 100% no-repeat, linear-gradient(#1b1814, #4a4338 28%, #2a2620 55%, #14110d);
 }
 </style>

@@ -33,8 +33,8 @@ const fire = computed(() => props.line.burnt ? 0.35 : props.line.damage > 0.7 ? 
 
 <style>
 .meter {
-  background: var(--well);
-  box-shadow: inset 0 0 0 1px var(--plate-edge);
+  background: linear-gradient(#0a100e, #17201d);
+  box-shadow: inset 0 0 0 1px #8a6c3c, inset 0 3px 5px rgb(0 0 0 / 0.7), 0 3px 6px -1px rgb(0 0 0 / 0.6);
 }
 
 .meter-over {

@@ -129,7 +129,7 @@ function perform(level: LevelDef, state: SimState, action: Action): ActionResult
 export function repairBlocker(box: SimState['boxes'][string] | undefined): string | undefined {
   if (!box?.inspected) return 'Inspect the box first.'
   if (!box.leaking) return 'This box is sound.'
-  if (box.live || !box.isolated) return 'Open the switches on both sides first.'
+  if (box.live || !box.isolated) return 'Open both sides first. A tripped breaker has to be switched fully off.'
   if (box.water > DRY_AT) return 'Still wet. Pump it dry first.'
   return undefined
 }
