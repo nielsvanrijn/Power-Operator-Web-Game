@@ -16,7 +16,9 @@ const node = computed(() => selected.value?.kind === 'node' ? level.nodes.find(n
 const line = computed(() => selected.value?.kind === 'line' ? level.lines.find(l => l.id === selected.value!.id) : undefined)
 const device = computed(() => line.value && state.value.devices[line.value.id])
 const box = computed(() => node.value?.kind === 'box' ? state.value.boxes[node.value.id] : undefined)
-const blocker = computed(() => repairBlocker(box.value))
+const blocker = computed(() => box.value && repairBlocker(level, state.value, node.value!.id))
+const hose = level.nodes.some(n => n.kind === 'load' && n.hose)
+const boxes = level.nodes.filter(n => n.kind === 'box')
 const joint = computed(() => node.value?.kind === 'joint' ? state.value.joints[node.value.id] : undefined)
 const clampless = computed(() => node.value && clampBlocker(state.value, node.value.id))
 const amps = computed(() => line.value ? Math.round(Math.abs(state.value.lines[line.value.id]!.flow)) : 0)
@@ -63,7 +65,8 @@ function aboutLoad(n: LoadDef) {
     : `Needs ${Math.round(demandOf(level, state.value, n))} A${n.profile ? ' now, and changes through the day' : ''}.`]
   if (n.motor) parts.push(`Its motor takes ${n.motor.amps} A for the first ${n.motor.seconds} seconds.`)
   if (n.battery) parts.push(`Lasts ${lasting(level, n.battery)} without power.`)
-  if (n.pumps) parts.push('Pumps a leaking box dry, once that box is dead.')
+  if (n.hose) parts.push('Its one hose pumps a box dry, once that box is dead.')
+  else if (n.pumps) parts.push('Pumps a leaking box dry, once that box is dead.')
   return parts.join(' ')
 }
 
@@ -225,6 +228,19 @@ defineExpose({ focus })
         </button>
       </div>
 
+      <div v-else-if="node?.kind === 'load' && node.hose" data-actions class="mt-3 flex flex-wrap gap-0.5" role="group" aria-label="Lay the hose to">
+        <button
+          v-for="b in boxes"
+          :key="b.id"
+          type="button"
+          class="position"
+          :aria-pressed="state.hose === b.id"
+          @click="act({ type: 'hose', node: b.id })"
+        >
+          <UIcon v-if="state.hose === b.id" name="i-lucide-check" class="size-3.5" />{{ b.label }}
+        </button>
+      </div>
+
       <div v-else-if="node && joint && !joint.replaced" data-actions class="mt-3">
         <div class="flex flex-wrap items-center gap-2.5">
           <HoldButton
@@ -269,6 +285,7 @@ defineExpose({ focus })
             :disabled="!!blocker"
             @confirm="repair(node.id)"
           />
+          <UButton v-if="hose && box.leaking && state.hose !== node.id" label="Lay the hose here" icon="i-lucide-waves-arrow-down" color="neutral" variant="subtle" @click="act({ type: 'hose', node: node.id })" />
         </div>
         <p v-if="box.inspected && box.leaking && blocker" class="mt-2 flex items-center gap-1.5 text-highlighted">
           <UIcon name="i-lucide-lock" class="size-3.5 shrink-0" />{{ blocker }}

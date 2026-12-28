@@ -167,10 +167,11 @@ export function createGame(level: LevelDef) {
         { id: 'large', label: 'Fuse too large', icon: 'i-lucide-ruler', detail: large, lit: !!large },
       )
     }
-    if (level.leak) {
+    if (level.leak || level.waves) {
+      const known = level.nodes.filter(n => s.boxes[n.id]?.inspected && s.boxes[n.id]!.water > 0.02)
       const water = Math.max(...Object.values(s.boxes).map(b => b.water))
       const damp = Object.values(s.boxes).some(b => b.leaking) || water > 0.02
-      list.push({ id: 'water', label: 'Water', icon: 'i-lucide-droplets', detail: damp ? `${Math.round(water * 100)} % full` : undefined, lit: damp })
+      list.push({ id: 'water', label: 'Water', icon: 'i-lucide-droplets', detail: !damp ? undefined : level.waves ? known.map(n => `${n.label} ${Math.round(s.boxes[n.id]!.water * 100)} %`).join(', ') : `${Math.round(water * 100)} % full`, lit: damp })
     }
     if (level.loose) {
       const heard = level.lines.filter(l => s.devices[l.id]?.arc)

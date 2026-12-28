@@ -165,6 +165,12 @@ export const CUES = {
   'drip': (c, o, { at }) => {
     for (const [t, f] of [[0, 820], [0.16, 980]] as const) tone(c, o, { at: at + t, freq: f, to: f * 1.9, length: 0.055, gain: 0.16 })
   },
+  /** A sea breaking over the quay and running off */
+  'wave': (c, o, { at }) => {
+    hiss(c, o, { at, freq: 260, to: 1500, q: 0.5, length: 0.45, attack: 0.3, gain: 0.3 })
+    hiss(c, o, { at: at + 0.35, freq: 2600, to: 500, q: 0.5, length: 1.1, attack: 0.04, gain: 0.34 })
+    tone(c, o, { at: at + 0.33, freq: 90, to: 45, length: 0.3, gain: 0.25 })
+  },
   /** Someone arrives at the quay, far away */
   'horn': (c, o, { at }) => {
     for (const [f, g] of [[174.61, 0.12], [220, 0.08]] as const) tone(c, o, { at, freq: f, length: 0.6, attack: 0.08, gain: g, type: 'sawtooth', lowpass: 900 })

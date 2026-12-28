@@ -40,6 +40,8 @@ export function describe(level: LevelDef, state: SimState, event: SimEvent): Mes
       return { severity: 'alarm', text: `Cable at ${lineLabel(level, event.line)} burned through` }
     case 'damp':
       return { severity: 'warning', text: 'Damp alarm: water in one of the junction boxes' }
+    case 'wave':
+      return { severity: 'warning', text: `A wave broke over ${nodeLabel(level, event.node)}, and it is leaking` }
     case 'inspected': {
       const box = state.boxes[event.node]!
       const label = nodeLabel(level, event.node)
@@ -48,7 +50,7 @@ export function describe(level: LevelDef, state: SimState, event: SimEvent): Mes
         : { severity: 'good', text: `${label} is dry and sound` }
     }
     case 'dry':
-      return { severity: 'good', text: 'Box pumped dry' }
+      return { severity: 'good', text: `${state.boxes[event.node]!.inspected ? nodeLabel(level, event.node) : 'Box'} pumped dry` }
     case 'repaired':
       return { severity: 'good', text: state.joints[event.node] ? `${nodeLabel(level, event.node)} was loose, and has a new clamp` : `${nodeLabel(level, event.node)} repaired` }
     case 'arcing':
@@ -109,15 +111,19 @@ export function explainLoss(level: LevelDef, loss: LossReason): { title: string,
       return {
         title: `${nodeLabel(level, loss.load)} went dark`,
         cause: 'It was without power for longer than it can take.',
-        tip: level.nodes.filter(n => n.kind === 'load' && n.battery).length > 1
+        tip: level.waves
+          ? 'The generator keeps one customer going. Repair the box of whoever is still dark, and turn the junction before a battery runs out.'
+          : level.nodes.filter(n => n.kind === 'load' && n.battery).length > 1
           ? 'More than one customer has a deadline here. Clear what tripped first, then switch on again.'
           : 'Bring this load back first. The others have no deadline.',
       }
     case 'flood':
       return {
         title: `${nodeLabel(level, loss.box)} flooded`,
-        cause: 'The water rose to the top because nothing was pumping.',
-        tip: 'Cut the box out of the ring, then get power to the pump station from a side that still works.',
+        cause: level.waves ? 'The water rose to the top before the pump got to it.' : 'The water rose to the top because nothing was pumping.',
+        tip: level.waves
+          ? 'A dead box fills five times as slowly. Cut off every wet box first, then make sure the pump station has power.'
+          : 'Cut the box out of the ring, then get power to the pump station from a side that still works.',
       }
     case 'missed':
       return {

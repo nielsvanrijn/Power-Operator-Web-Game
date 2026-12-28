@@ -8,12 +8,13 @@ import { firstLight } from '../src/levels/first-light'
 import { firstToTrip } from '../src/levels/first-to-trip'
 import { looseContact } from '../src/levels/loose-contact'
 import { nightProgram } from '../src/levels/night-program'
+import { saltStorm } from '../src/levels/salt-storm'
 import { shortSupply } from '../src/levels/short-supply'
 import { twoHands } from '../src/levels/two-hands'
 import { wetFeet } from '../src/levels/wet-feet'
 import { minuteOf } from '../src/sim/clock'
 import { capacityOf } from '../src/sim/cooling'
-import { apply, createState, forecast, grade, leakingBox, looseJoints, objectiveMet, overloaded, step, timeOf } from '../src/sim/engine'
+import { apply, createState, forecast, grade, leakingBox, looseJoints, objectiveMet, overloaded, step, timeOf, wavesOver } from '../src/sim/engine'
 import type { Action, LevelDef, SimState, StoreMode } from '../src/sim/types'
 
 const toggle = (line: string): Action => ({ type: 'toggle', line })
@@ -41,7 +42,8 @@ describe.each(LEVELS.map(l => [l.title, l] as const))('%s', (_, l) => {
       expect([n.common, ...n.ports].sort()).toEqual(own)
     }
     for (const o of l.objectives) if (o.kind === 'supply') expect(nodes.has(o.load)).toBe(true)
-    for (const b of l.leak?.boxes ?? []) expect(nodes.has(b)).toBe(true)
+    for (const b of [...l.leak?.boxes ?? [], ...l.waves?.orders.flat() ?? []]) expect(nodes.has(b)).toBe(true)
+    for (const order of l.waves?.orders ?? []) expect(order.length).toBe(l.waves!.at.length)
   })
 
   it('draws only straight cable runs, inside the board', () => {
@@ -709,5 +711,95 @@ describe('Loose Contact', () => {
     wait(l, s, 2)
     expect(arcs(s, 'QA')).toBe(true)
     expect(arcs(s, 'QB')).toBe(false)
+  })
+})
+
+describe('Salt Storm', () => {
+  const l = saltStorm
+  const hose = (node: string): Action => ({ type: 'hose', node })
+  const repair = (node: string): Action => ({ type: 'repair', node })
+  const around: Record<string, [string, string]> = { X1: ['QA', 'S1'], X2: ['QB', 'S2'], X3: ['QC', 'S3'] }
+  const cut = (s: SimState, box: string) => act(l, s, ...around[box]!.map(toggle))
+  /** Cuts off every box right after its wave */
+  function weather(s: SimState) {
+    for (const box of wavesOver(l, s.seed)) {
+      wait(l, s, () => s.boxes[box]!.leaking)
+      wait(l, s, 1.5)
+      cut(s, box)
+    }
+  }
+  /** Pumps, repairs and reconnects, with some time for the hand */
+  function fix(s: SimState, box: string) {
+    act(l, s, hose(box))
+    wait(l, s, () => s.boxes[box]!.water <= 0.1)
+    wait(l, s, 5)
+    act(l, s, repair(box), ...around[box]!.map(toggle))
+  }
+
+  it.each([0, 1, 2])('is won with the pump first and the darkest customer next, seed %i', (seed) => {
+    const s = createState(l, seed)
+    weather(s)
+    act(l, s, select('JR', 0), toggle('QR'))
+    fix(s, 'X1')
+    act(l, s, select('JR', 1))
+    fix(s, 'X3')
+    fix(s, 'X2')
+    wait(l, s, 10)
+    expect(s.status).toBe('won')
+    expect(grade(l, s).lamps).toBe(3)
+  })
+
+  it('pumps nothing while the pump station is dark', () => {
+    const s = createState(l)
+    weather(s)
+    act(l, s, select('JR', 1), toggle('QR'), hose('X1'))
+    const { water } = s.boxes.X1!
+    wait(l, s, 5)
+    expect(s.boxes.X1!.water).toBeGreaterThan(water)
+    expect(apply(l, s, repair('X1'))).toMatchObject({ ok: false, reason: expect.stringContaining('no power') })
+  })
+
+  it('pumps only the box with the hose', () => {
+    const s = createState(l)
+    weather(s)
+    act(l, s, select('JR', 0), toggle('QR'), hose('X2'))
+    const { X1, X2 } = JSON.parse(JSON.stringify(s.boxes)) as SimState['boxes']
+    wait(l, s, 3)
+    expect(s.boxes.X2!.water).toBeLessThan(X2!.water)
+    expect(s.boxes.X1!.water).toBeGreaterThan(X1!.water)
+    expect(apply(l, s, repair('X1'))).toMatchObject({ ok: false, reason: expect.stringContaining('hose') })
+  })
+
+  it('feeds the short from the generator through a switch left closed', () => {
+    const s = createState(l)
+    act(l, s, select('JR', 1), toggle('QR'))
+    wait(l, s, () => s.trips > 1)
+    expect(s.devices.QB!.tripped && s.devices.QR!.tripped).toBe(true)
+  })
+
+  it('is not won before the last wave', () => {
+    const s = createState(l)
+    wait(l, s, 5)
+    cut(s, 'X2')
+    fix(s, 'X2')
+    expect(l.objectives.every(o => objectiveMet(l, s, o))).toBe(false)
+  })
+
+  it('is lost to the hospital battery by waiting', () => {
+    const s = createState(l)
+    wait(l, s, 200)
+    expect(s.loss).toEqual({ kind: 'battery', load: 'hospital' })
+  })
+
+  it('floods a box that waits for the hose too long', () => {
+    const s = createState(l)
+    weather(s)
+    act(l, s, select('JR', 1), toggle('QR'), hose('X1'))
+    wait(l, s, 25)
+    act(l, s, select('JR', 2))
+    wait(l, s, 25)
+    act(l, s, select('JR', 1))
+    wait(l, s, 60)
+    expect(s.loss).toMatchObject({ kind: 'flood' })
   })
 })

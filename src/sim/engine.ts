@@ -78,6 +78,7 @@ export function createState(level: LevelDef, seed = 0): SimState {
     }
   }
   runTimers(level, state)
+  breakWaves(level, state)
   settle(level, state)
   state.events = []
   return state
@@ -136,11 +137,16 @@ function perform(level: LevelDef, state: SimState, action: Action): ActionResult
     case 'repair': {
       if (state.joints[action.node]) return replaceClamp(state, action.node)
       const box = state.boxes[action.node]
-      const refusal = repairBlocker(box)
+      const refusal = repairBlocker(level, state, action.node)
       if (!box || refusal) return no(refusal ?? 'Nothing to repair.')
       box.leaking = false
       box.repaired = true
       state.events.push({ type: 'repaired', node: action.node })
+      return { ok: true }
+    }
+    case 'hose': {
+      if (!state.boxes[action.node] || !level.nodes.some(n => n.kind === 'load' && n.hose)) return no('There is no hose to lay here.')
+      state.hose = action.node
       return { ok: true }
     }
     case 'mode': {
@@ -183,13 +189,22 @@ function perform(level: LevelDef, state: SimState, action: Action): ActionResult
 }
 
 /** Why a box can't be repaired yet, in the order the operator has to solve it */
-export function repairBlocker(box: SimState['boxes'][string] | undefined): string | undefined {
+export function repairBlocker(level: LevelDef, state: SimState, node: NodeId): string | undefined {
+  const box = state.boxes[node]
   if (!box?.inspected) return 'Inspect the box first.'
   if (!box.leaking) return 'This box is sound.'
   if (box.live || !box.isolated) return 'Open both sides first. A tripped breaker has to be switched fully off.'
-  if (box.water > DRY_AT) return 'Still wet. Pump it dry first.'
+  if (box.water > DRY_AT) {
+    const pump = level.nodes.find(n => n.kind === 'load' && n.pumps)
+    if (pump?.kind === 'load' && pump.hose && state.hose !== node) return 'Still wet. Lay the hose here first.'
+    return pump && !state.loads[pump.id]!.supplied ? 'Still wet, and the pump station has no power.' : 'Still wet. The pump is working on it.'
+  }
   return undefined
 }
+
+/** Whether this box is being pumped at the moment */
+export const pumped = (level: LevelDef, state: SimState, node: NodeId) => !state.boxes[node]!.live
+  && level.nodes.some(n => n.kind === 'load' && n.pumps && state.loads[n.id]!.supplied && (!n.hose || state.hose === node))
 
 /** Why a joint can't get a new clamp yet */
 export function clampBlocker(state: SimState, node: NodeId): string | undefined {
@@ -542,18 +557,29 @@ function listen(level: LevelDef, state: SimState) {
 
 export const leakingBox = (level: LevelDef, seed: number) => level.leak?.boxes[seed % level.leak.boxes.length]
 
+/** The boxes the waves break over, in order */
+export const wavesOver = (level: LevelDef, seed: number) => level.waves?.orders[seed % level.waves.orders.length] ?? []
+
+function breakWaves(level: LevelDef, state: SimState) {
+  wavesOver(level, state.seed).forEach((node, i) => {
+    if (state.tick !== Math.round(level.waves!.at[i]! / DT)) return
+    const box = state.boxes[node]!
+    // No lid to lift: everyone saw it happen
+    Object.assign(box, { leaking: true, inspected: true, water: box.water + level.waves!.fills })
+    state.events.push({ type: 'wave', node })
+  })
+}
+
 function leak(level: LevelDef, state: SimState) {
-  if (!level.leak) return
-  const id = leakingBox(level, state.seed)!
-  if (state.tick === Math.round(level.leak.start / DT)) {
-    state.boxes[id]!.leaking = true
+  breakWaves(level, state)
+  if (level.leak && state.tick === Math.round(level.leak.start / DT)) {
+    state.boxes[leakingBox(level, state.seed)!]!.leaking = true
     state.events.push({ type: 'damp' })
   }
-  const pumping = level.nodes.some(n => n.kind === 'load' && n.pumps && state.loads[n.id]!.supplied)
   for (const [node, box] of Object.entries(state.boxes)) {
     const before = box.water
     if (box.leaking) box.water += (box.live ? LEAK_LIVE : LEAK_DEAD) * DT
-    if (pumping && !box.live && box.water > SEEP) box.water = Math.max(SEEP, box.water - PUMP * DT)
+    if (box.water > SEEP && pumped(level, state, node)) box.water = Math.max(SEEP, box.water - PUMP * DT)
     if (!box.leaking) box.water = Math.max(0, box.water - PUMP * DT)
     if (before > DRY_AT && box.water <= DRY_AT) state.events.push({ type: 'dry', node })
     if (box.water >= 1) lose(state, { kind: 'flood', box: node })
@@ -602,7 +628,8 @@ export function objectiveMet(level: LevelDef, state: SimState, objective: Object
   switch (objective.kind) {
     case 'supply': return state.loads[objective.load]!.supplied
     case 'jobs': return jobsDone(level.nodes.find((n): n is LoadDef => n.id === objective.load)!, state)
-    case 'repair': return level.loose ? Object.values(state.joints).every(j => !j.loose) : Object.values(state.boxes).some(b => b.repaired)
+    case 'repair': return level.loose ? Object.values(state.joints).every(j => !j.loose)
+      : level.waves ? wavesOver(level, state.seed).every(id => state.boxes[id]!.repaired) : Object.values(state.boxes).some(b => b.repaired)
     case 'in-service': return Object.values(state.boxes).every(b => b.live && !b.leaking) && Object.values(state.joints).every(j => j.live && !j.loose)
   }
 }

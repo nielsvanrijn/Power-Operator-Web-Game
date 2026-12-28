@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, useTemplateRef, watch }
 import { minutesLabel, timeOfDay } from '../composables/clock'
 import { loadStatus } from '../composables/plan'
 import { minuteOf } from '../sim/clock'
+import { partLabel } from '../composables/messages'
 import { useGame, useGameEvent } from '../composables/useGame'
 import { leaves } from '../composables/geometry'
 import ElectricSparks from '../effects/electric-sparks/ElectricSparks.vue'
@@ -63,10 +64,11 @@ const label = computed(() => {
       return `Joint ${n.label}, carries ${Math.round(loadOf(level, s, n.id))} amps, ${j.replaced ? 'new clamp' : j.sound ? 'sound' : 'not tested'}. Open to replace its clamp`
     }
     case 'load': if (n.bank) return `${n.label}, draws ${n.demand} amps for a test, ${s.loads[n.id]!.on ? 'on' : 'off'}. Press to change`
+      if (n.hose) return `${n.label}, ${s.loads[n.id]!.supplied ? 'has power' : 'no power'}, ${s.hose ? `hose in ${partLabel(level, s.hose)}. Press to move it` : 'hose not laid. Press to lay it'}`
       return n.jobs || n.profile ? `${n.label}, ${loadStatus(level, s, n).text}` : `${n.label}, needs ${n.demand} amps, ${s.loads[n.id]!.supplied ? 'has power' : 'no power'}`
     case 'box': {
       const b = s.boxes[n.id]!
-      return `${n.label}, ${b.live ? 'live' : b.isolated ? 'isolated' : 'dead'}${b.inspected ? b.leaking ? ', leaking' : ', sound' : ''}. Open for inspection and repair`
+      return `${n.label}, ${b.live ? 'live' : b.isolated ? 'isolated' : 'dead'}${b.inspected ? b.leaking ? `, leaking, ${Math.round(b.water * 100)} percent full` : ', sound' : ''}${s.hose === n.id ? ', hose laid' : ''}. Open for inspection and repair`
     }
     case 'earth': return n.during ? `${n.label}, needs a dead cable from ${timeOfDay(n.during[0])} to ${timeOfDay(n.during[1])}` : `${n.label}, earthed work site, keep it dead`
     case 'renewable': return `${n.label}, gives ${Math.round(s.feeds[n.id]!)} amps`
@@ -126,6 +128,10 @@ function press(e: MouseEvent) {
     act({ type: 'mode', node: props.node.id, mode: mode === 'rest' ? 'charge' : 'rest' })
     if (state.value.feeds[props.node.id]) spark('zap', 0.9, 'var(--pw-ice)')
   }
+  else if (props.node?.kind === 'load' && props.node.hose) {
+    const boxes = level.nodes.filter(n => n.kind === 'box')
+    act({ type: 'hose', node: boxes[(boxes.findIndex(b => b.id === state.value.hose) + 1) % boxes.length]!.id })
+  }
   else if (props.node?.kind === 'load' && props.node.bank) {
     const load = state.value.loads[props.node.id]!
     act({ type: 'test', node: props.node.id, on: !load.on })
@@ -149,6 +155,7 @@ useGameEvent((e) => {
   // An unopened box keeps its secret; the breaker shows the arc instead
   if (e.type === 'short' && state.value.boxes[e.node]?.inspected !== false)
     sparks.value?.trigger(undefined, { preset: 'trace', color: 'var(--ui-error)', intensity: 1.4 })
+  if (e.type === 'wave') water.value?.trigger(undefined, { preset: 'splash', intensity: 1.2 })
   if (e.type === 'frozen') frost.value?.trigger(undefined, { preset: 'freeze' })
   if (e.type === 'thawed') frost.value?.trigger(undefined, { preset: 'shatter' })
   if (e.type === 'starting') spark('burst', 0.9, 'var(--ui-warning)')
@@ -166,7 +173,8 @@ function terminal() {
 watch(() => props.node?.kind === 'selector' ? state.value.selectors[props.node.id]! : undefined, (at, was) => {
   const n = props.node
   if (at === undefined || was === undefined || n?.kind !== 'selector') return
-  if (![n.common, n.ports[at]!, n.ports[was]!].some(id => state.value.lines[id]!.hot.some(Boolean))) return
+  // Only its own end counts: a cable can be live up to an open breaker further on
+  if (![n.common, n.ports[at]!, n.ports[was]!].some(id => state.value.lines[id]!.hot[level.lines.find(l => l.id === id)!.from === n.id ? 0 : 1])) return
   const contact = (port: number) => {
     const r = sparks.value!.$el.getBoundingClientRect()
     const [x, y] = leaves(level, level.lines.find(l => l.id === n.ports[port])!, n.id, props.layout)

@@ -7,6 +7,7 @@ import { loadStatus } from '../composables/plan'
 import { useGame } from '../composables/useGame'
 import { demandOf, minuteOf } from '../sim/clock'
 import { isFrozen } from '../sim/cooling'
+import { pumped } from '../sim/engine'
 import { ARCS_FROM, loadOf, TEST_TIME } from '../sim/joints'
 import type { LayoutName, NodeDef } from '../sim/types'
 
@@ -68,6 +69,8 @@ const jointState = computed(() => {
   if (j.replaced) return { icon: 'i-lucide-wrench', text: 'New' }
   return j.sound ? { icon: 'i-lucide-circle-check', text: 'Sound' } : { icon: 'i-lucide-circle-dashed', text: 'Untested' }
 })
+
+const hosed = computed(() => !!box.value && state.value.hose === props.node.id)
 
 const boxState = computed(() => {
   const b = box.value
@@ -136,6 +139,7 @@ const boxState = computed(() => {
     <span class="relative mt-0.5 block text-[11px] leading-[15px] whitespace-nowrap tabular-nums" :class="box!.inspected && box!.leaking ? 'font-medium text-info' : 'text-muted'">{{ boxState!.text }}</span>
     <span class="relative flex items-center gap-1.5 text-[11px] leading-[15px] text-muted">
       <span class="dot" :data-on="box!.live || undefined" />{{ box!.live ? 'Live' : box!.isolated ? 'Isolated' : 'Dead' }}
+      <span v-if="hosed" class="ml-auto flex items-center gap-1" :class="pumped(level, state, node.id) ? 'text-info' : 'text-dimmed'"><template v-if="!tall">Hose</template><UIcon name="i-lucide-waves-arrow-down" class="size-3.5 shrink-0" /></span>
     </span>
   </span>
 
@@ -221,8 +225,15 @@ const boxState = computed(() => {
 
 .box-water {
   background: color-mix(in srgb, var(--ui-info) 20%, transparent);
-  border-top: 1.5px solid var(--ui-info);
   transition: height 0.2s linear;
+}
+/* Clear at the edges and faint in between, so it never strikes through the text */
+.box-water::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1.5px;
+  background: linear-gradient(90deg, var(--ui-info) 7px, color-mix(in srgb, var(--ui-info) 22%, transparent) 7px calc(100% - 7px), var(--ui-info) calc(100% - 7px));
+  content: '';
 }
 
 .earth {

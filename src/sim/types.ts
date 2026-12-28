@@ -33,6 +33,8 @@ export interface LoadDef extends NodeBase {
   bank?: boolean
   /** Junction boxes this load pumps dry while it is supplied */
   pumps?: boolean
+  /** Has one hose, so it only pumps the box the operator lays it to */
+  hose?: boolean
 }
 /** A bus in a box that can leak */
 export interface BoxDef extends NodeBase { kind: 'box' }
@@ -137,6 +139,16 @@ export interface StormDef {
   orders: NodeId[][]
 }
 
+/** Waves over the quay: each half fills a box and leaves it leaking, in plain sight */
+export interface WavesDef {
+  /** In seconds */
+  at: number[]
+  /** Which box, in that order; the seed picks one of these lists */
+  orders: NodeId[][]
+  /** Water each one brings, 0–1 */
+  fills: number
+}
+
 export interface LevelDef {
   id: string
   number: number
@@ -159,6 +171,7 @@ export interface LevelDef {
   fuseNeeds?: FuseNeed[]
   /** One of `boxes` starts leaking at `start`; the seed picks which */
   leak?: { start: number, boxes: NodeId[] }
+  waves?: WavesDef
   /** Joints with a loose contact; the seed picks one of these lists. `clamps` is how many can be replaced */
   loose?: { orders: NodeId[][], clamps: number }
   storm?: StormDef
@@ -201,6 +214,8 @@ export type Goal =
   | { kind: 'selected', id: string }
   | { kind: 'inspected' | 'repaired' | 'sound', node: NodeId }
   | { kind: 'testing', node: NodeId, on: boolean }
+  /** The hose lies at this box */
+  | { kind: 'hosed', node: NodeId }
   | { kind: 'mode', node: NodeId, mode: StoreMode }
   | { kind: 'cooled', line: LineId, cooling: Cooling }
   | { kind: 'frozen' | 'thawed', part: string }
@@ -298,6 +313,8 @@ export type SimEvent =
   | { type: 'short', node: NodeId }
   | { type: 'smoke' | 'fire' | 'burnt', line: LineId }
   | { type: 'damp' }
+  /** A wave breaks over this box */
+  | { type: 'wave', node: NodeId }
   | { type: 'inspected' | 'dry' | 'repaired', node: NodeId }
   /** The guard of this breaker hears an arc */
   | { type: 'arcing', line: LineId }
@@ -335,6 +352,8 @@ export interface SimState {
   selectors: Record<NodeId, number>
   loads: Record<NodeId, LoadState>
   boxes: Record<NodeId, BoxState>
+  /** The box the pump station has its hose in */
+  hose?: NodeId
   joints: Record<NodeId, JointState>
   /** Clamps left, and those that went on a sound joint */
   clamps: number
@@ -366,6 +385,7 @@ export type Action =
   | { type: 'fuse', line: LineId, rating: number | null }
   | { type: 'inspect', node: NodeId }
   | { type: 'repair', node: NodeId }
+  | { type: 'hose', node: NodeId }
   | { type: 'reset-source', node: NodeId }
   | { type: 'test', node: NodeId, on: boolean }
   | { type: 'mode', node: NodeId, mode: StoreMode }
