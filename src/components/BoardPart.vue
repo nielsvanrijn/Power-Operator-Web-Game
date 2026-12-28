@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
 import { useGame, useGameEvent } from '../composables/useGame'
+import { leaves } from '../composables/geometry'
 import ElectricSparks from '../effects/electric-sparks/ElectricSparks.vue'
+import type { SparksPreset } from '../effects/electric-sparks/useSparks'
 import WaterSplash from '../effects/water-splash/WaterSplash.vue'
 import { lineRatio, oversized } from '../sim/engine'
 import type { LayoutName, LineDef, NodeDef } from '../sim/types'
 import DeviceChip from './DeviceChip.vue'
 import NodeCard from './NodeCard.vue'
 
-const props = defineProps<{ node?: NodeDef, line?: LineDef, layout: LayoutName, color: string }>()
+const props = defineProps<{ node?: NodeDef, line?: LineDef, layout: LayoutName, color: string, delay?: number }>()
 const emit = defineEmits<{ inspect: [] }>()
 
 const { level, state, phase, selected, act, select } = useGame()
@@ -44,20 +46,36 @@ const label = computed(() => {
   }
 })
 
+const spark = (preset: SparksPreset, intensity: number, color?: string, at?: { x: number, y: number }) => sparks.value?.trigger(at, { preset, intensity, color })
+const later = new Set<ReturnType<typeof setTimeout>>()
+function after(seconds: number, run: () => void) {
+  const id = setTimeout(() => {
+    later.delete(id)
+    run()
+  }, seconds * 1000)
+  later.add(id)
+}
+
 function press(e: MouseEvent) {
   select({ kind: kind.value, id: id.value })
   const def = props.line?.device
   if (def && def.kind !== 'fuse') {
+    const carried = flow.value > 0
     act({ type: 'toggle', line: props.line!.id })
     const d = device.value!
-    if (d.closed && flow.value > 0) sparks.value?.trigger(undefined, { preset: def.kind === 'breaker' ? 'burst' : 'tick', intensity: 0.9 })
-    else if (!d.closed && !d.tripped) sparks.value?.trigger(undefined, { preset: 'fizzle', intensity: 0.5 })
+    if (d.closed && flow.value > 0) {
+      spark(def.kind === 'breaker' ? 'burst' : 'zap', 1.1)
+      if (def.kind === 'switch') spark('tick', 0.9)
+    }
+    else if (!d.closed && !d.tripped) {
+      // Contacts that part under load draw an arc
+      if (carried) spark('zap', 1.2)
+      spark('fizzle', carried ? 0.9 : 0.5)
+    }
   }
   else if (props.node?.kind === 'selector') {
     const n = props.node
-    const live = state.value.lines[n.common]!.live
     act({ type: 'select', node: n.id, position: (state.value.selectors[n.id]! + 1) % n.ports.length })
-    if (live || state.value.lines[n.common]!.live) sparks.value?.trigger(undefined, { preset: 'zap', intensity: 0.8 })
   }
   // Enter and Space arrive as a click without a pointer
   else if (e.detail === 0 && (def || props.node?.kind === 'box')) emit('inspect')
@@ -67,7 +85,7 @@ useGameEvent((e) => {
   const mine = ('line' in e && e.line === props.line?.id) || ('node' in e && e.node === props.node?.id)
   if (!mine) return
   // Power arriving runs round the edge of the card in the feeder's colour, which is known after the render
-  if (e.type === 'supplied') nextTick(() => sparks.value?.trigger(undefined, { preset: 'trace', color: props.color, intensity: 1 }))
+  if (e.type === 'supplied') nextTick(() => after(props.delay ?? 0, () => spark('trace', 1.2, props.color)))
   if (e.type === 'lost-supply') sparks.value?.trigger(undefined, { preset: 'fizzle', intensity: 0.6 })
   if (e.type === 'source-trip') sparks.value?.trigger(undefined, { preset: 'jolt', color: 'var(--ui-error)', intensity: 1.4 })
   if (e.type === 'trip' || e.type === 'blow') {
@@ -85,6 +103,37 @@ function terminal() {
   return { x: Math.random() < 0.5 ? r.left : r.right, y: r.top + r.height / 2 }
 }
 
+// A live junction draws an arc from the contact it leaves, and sparks on the one it reaches
+watch(() => props.node?.kind === 'selector' ? state.value.selectors[props.node.id]! : undefined, (at, was) => {
+  const n = props.node
+  if (at === undefined || was === undefined || n?.kind !== 'selector') return
+  if (![n.common, n.ports[at]!, n.ports[was]!].some(id => state.value.lines[id]!.hot.some(Boolean))) return
+  const contact = (port: number) => {
+    const r = sparks.value!.$el.getBoundingClientRect()
+    const [x, y] = leaves(level, level.lines.find(l => l.id === n.ports[port])!, n.id, props.layout)
+    return { x: r.left + r.width / 2 * (1 + x), y: r.top + r.height / 2 * (1 + y) }
+  }
+  spark('tick', 1, props.color, contact(was))
+  after(0.2, () => {
+    spark('tick', 1.3, props.color, contact(at))
+    spark('zap', 1, props.color, contact(at))
+  })
+})
+
+// A fuse clicks into its holder, with more noise on a live cable
+watch(() => props.line?.device?.kind === 'fuse' ? device.value!.rating : undefined, (rating, was) => {
+  if (rating) spark(state.value.lines[props.line!.id]!.live ? 'burst' : 'tick', 0.8, props.color, terminal())
+  else if (was && state.value.tick) spark('fizzle', 0.5)
+})
+
+// The intake hums while it delivers
+const humming = computed(() => phase.value === 'running' && props.node?.kind === 'source' && state.value.sources[props.node.id]!.output > 0)
+let hum: ReturnType<typeof setInterval> | undefined
+onMounted(() => watch(humming, (on) => {
+  clearInterval(hum)
+  if (on) hum = setInterval(() => spark('zap', 0.6, props.color), 3700)
+}, { immediate: true }))
+
 // A device above its limit crackles until something gives
 const strained = computed(() => !!device.value && phase.value === 'running' && lineRatio(level, state.value, props.line!.id) > 1.000001)
 let crackle: ReturnType<typeof setInterval> | undefined
@@ -94,7 +143,7 @@ onMounted(() => watch(strained, (on) => {
   // From one of the terminals, so the label stays readable
   const spit = () => sparks.value?.trigger(terminal(), { preset: 'tick', color: 'var(--ui-warning)', intensity: 0.8 })
   spit()
-  crackle = setInterval(spit, 1300)
+  crackle = setInterval(spit, 800)
 }, { immediate: true }))
 
 // A leaking box drips now and then
@@ -107,6 +156,8 @@ onMounted(() => watch(leaking, (on) => {
 onBeforeUnmount(() => {
   clearInterval(drip)
   clearInterval(crackle)
+  clearInterval(hum)
+  later.forEach(clearTimeout)
 })
 </script>
 

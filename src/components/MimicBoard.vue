@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { useElementSize } from '@vueuse/core'
-import { computed, useTemplateRef } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import { leaves, scaleOf, splitFree, WIDE_FROM } from '../composables/geometry'
 import { deviceSize, nodeSize, toneColor } from '../composables/parts'
+import { hotMap, surgesOf, type HotMap, type Surges } from '../composables/surge'
 import { useGame } from '../composables/useGame'
 import { traceFeeds } from '../sim/feed'
 import type { LayoutName, LineDef } from '../sim/types'
 import BoardPart from './BoardPart.vue'
+import CableBolts from './CableBolts.vue'
 import CableLayer from './CableLayer.vue'
 import CableMeter from './CableMeter.vue'
 import StatusPills from './StatusPills.vue'
@@ -34,6 +36,19 @@ const meters = computed(() => level.lines.filter(l => l.meterAt).map(l => ({ lin
 const feeds = computed(() => traceFeeds(level, state.value))
 const lineColor = (l: LineDef) => toneColor(feeds.value.lines[l.id]![0] ?? feeds.value.lines[l.id]![1])
 
+/* Runs before the render, so everything that turns live knows when the power gets there */
+const hot = ref<HotMap>(hotMap(state.value))
+const surges = ref<Surges>({ lines: {}, nodes: {} })
+watch(() => JSON.stringify(hotMap(state.value)), () => {
+  const now = hotMap(state.value)
+  surges.value = surgesOf(level, layout.value, scale.value, hot.value, now)
+  hot.value = now
+})
+const portDelay = (line: string, half: number, atDevice: boolean) => {
+  const s = surges.value.lines[line]?.[half]
+  return s ? s.delay + (atDevice === (half === 0) !== s.reverse ? s.duration : 0) : 0
+}
+
 /** A port wherever a cable meets a part: filled in its colour when live, hollow when dead */
 const ports = computed(() => level.lines.flatMap((l) => {
   const { hot } = state.value.lines[l.id]!
@@ -44,7 +59,7 @@ const ports = computed(() => level.lines.flatMap((l) => {
     const [w, h] = nodeSize(node, layout.value)
     const [dx, dy] = leaves(level, l, id, layout.value)
     const [x, y] = node.at[layout.value]
-    return [{ x: x * scale.value.ux + dx * w / 2, y: y * scale.value.uy + dy * h / 2, hot: hot[i]!, color: toneColor(tones[i]) }]
+    return [{ x: x * scale.value.ux + dx * w / 2, y: y * scale.value.uy + dy * h / 2, hot: hot[i]!, color: toneColor(tones[i]), delay: portDelay(l.id, i, false) }]
   })
   if (l.device) {
     const { at: [x, y], vertical, before } = spot(l, l.deviceAt?.[layout.value])
@@ -54,7 +69,7 @@ const ports = computed(() => level.lines.flatMap((l) => {
     const [sx, sy] = [Math.sign(fromX - x), Math.sign(fromY - y)]
     for (const i of [0, 1]) {
       const k = i ? -1 : 1
-      list.push({ x: x + (vertical ? 0 : k * sx * w / 2), y: y + (vertical ? k * sy * h / 2 : 0), hot: hot[i]!, color: toneColor(tones[i]) })
+      list.push({ x: x + (vertical ? 0 : k * sx * w / 2), y: y + (vertical ? k * sy * h / 2 : 0), hot: hot[i]!, color: toneColor(tones[i]), delay: portDelay(l.id, i, true) })
     }
   }
   return list
@@ -98,16 +113,17 @@ function onKeydown(e: KeyboardEvent) {
     <div ref="frame" class="board-field relative flex min-h-0 flex-1 items-center justify-center">
       <div v-if="width" class="relative shrink-0" :style="size">
         <svg class="absolute inset-0 size-full overflow-visible" aria-hidden="true">
-          <CableLayer :level="level" :layout="layout" :ux="scale.ux" :uy="scale.uy" :state="state" />
+          <CableLayer :level="level" :layout="layout" :ux="scale.ux" :uy="scale.uy" :state="state" :surges="surges" />
         </svg>
+        <CableBolts :layout="layout" :scale="scale" :surges="surges" :hot="hot" />
         <div v-for="n in level.nodes" :key="n.id" class="absolute flex -translate-1/2" :style="place(n.at[layout])">
-          <BoardPart :node="n" :layout="layout" :color="toneColor(feeds.nodes.get(n.id))" @inspect="emit('inspect')" />
+          <BoardPart :node="n" :layout="layout" :color="toneColor(feeds.nodes.get(n.id))" :delay="surges.nodes[n.id]" @inspect="emit('inspect')" />
         </div>
         <div v-for="d in devices" :key="d.line.id" class="absolute flex -translate-1/2" :style="px(d.at)">
           <BoardPart :line="d.line" :layout="layout" :color="lineColor(d.line)" @inspect="emit('inspect')" />
         </div>
         <svg class="pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden="true">
-          <circle v-for="(p, i) in ports" :key="i" :cx="p.x" :cy="p.y" r="3.25" class="port" :style="{ stroke: p.hot ? p.color : undefined, fill: p.hot ? p.color : undefined }" />
+          <circle v-for="(p, i) in ports" :key="i" :cx="p.x" :cy="p.y" r="3.25" class="port" :style="{ stroke: p.hot ? p.color : undefined, fill: p.hot ? p.color : undefined, transitionDelay: p.hot ? `${p.delay}s` : undefined }" />
         </svg>
         <div v-for="m in meters" :key="m.line.id" class="absolute flex -translate-1/2" :style="px(m.at)" :data-meter="m.line.id">
           <CableMeter :line="state.lines[m.line.id]!" :capacity="m.line.capacity" :color="lineColor(m.line)" />

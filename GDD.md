@@ -49,9 +49,13 @@ The simulation runs in fixed steps of 0.1 s, uses no random numbers and no wall-
 
 | Effect | Meaning |
 | --- | --- |
-| Electric arcs | contacts closing, trips, shorts, a blown fuse |
+| Electric arcs | contacts opening or closing under load, trips, a blown fuse, power leaving the intake |
+| Lightning running along a cable | power arriving, from the side it comes from |
+| Red lightning from a breaker or fuse | the way to a short; it stops at the device while the fault is unknown |
+| Short crackles on a cable | current; more load crackles more often |
+| Pale flicker on a cable | this cable just went dead |
 | Current running round a load | this load just got power |
-| Crackling at the terminals | this device or its cable is above its limit |
+| Steady amber crackling | this device or its cable is above its limit |
 | Smoke | a cable is above its capacity; first warning |
 | Fire | that cable is about to burn through |
 | Water | this junction box is leaking |

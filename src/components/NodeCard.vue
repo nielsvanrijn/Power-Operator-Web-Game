@@ -107,7 +107,7 @@ const boxState = computed(() => {
     <svg viewBox="0 0 14 14" class="size-4 shrink-0" aria-hidden="true"><path d="M7 1v6M1.5 7h11M3.5 10h7M5.5 13h3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" fill="none" /></svg>
     <span class="min-w-0 text-left whitespace-nowrap">
       <span class="block text-xs leading-4 font-medium">{{ node.label }}</span>
-      <span class="block text-[11px] leading-[14px] opacity-80">{{ tall ? 'Crew at work' : 'Earthed, crew' }}</span>
+      <span class="block text-[11px] leading-[14px] opacity-80">{{ tall ? 'Earthed' : 'Earthed, crew' }}</span>
     </span>
   </span>
 </template>
