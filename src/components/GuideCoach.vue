@@ -13,6 +13,9 @@ const ALIGNS = ['centre', 'start', 'end', 'before', 'after'] as const
 const GAP = 16
 const EDGE = 10
 
+/** Goals the grid reaches by itself */
+const WATCH = new Set(['won', 'tripped', 'blown', 'charged', 'running'])
+
 const root = useTemplateRef<HTMLElement>('root')
 const card = useTemplateRef<HTMLElement>('card')
 const ring = ref<Box & { radius: string }>()
@@ -145,7 +148,7 @@ watch([target, stepAt], async () => {
         </div>
         <div class="mt-3 flex items-center justify-between gap-3">
           <UButton v-if="!lesson.until" data-next label="Next" trailing-icon="i-lucide-arrow-right" size="sm" color="neutral" @click="nextStep" />
-          <span v-else class="pill coach-turn"><span class="pill-dot" />{{ lesson.until[0]!.kind === 'won' || lesson.until[0]!.kind === 'tripped' ? 'Watch' : 'Your turn' }}</span>
+          <span v-else class="pill coach-turn"><span class="pill-dot" />{{ WATCH.has(lesson.until[0]!.kind) ? 'Watch' : 'Your turn' }}</span>
           <UButton label="Skip guide" size="xs" color="neutral" variant="ghost" class="-mr-2" @click="endGuide" />
         </div>
       </section>

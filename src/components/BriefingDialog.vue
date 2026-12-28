@@ -1,10 +1,15 @@
 <script setup lang="ts">
-import { numberOf } from '../levels'
+import { computed } from 'vue'
+import { progress } from '../composables/progress'
+import { levelById, numberOf } from '../levels'
 import type { LevelDef } from '../sim/types'
 import DeskDialog from './DeskDialog.vue'
 
-defineProps<{ level: LevelDef }>()
-const emit = defineEmits<{ start: [], leave: [] }>()
+const props = defineProps<{ level: LevelDef }>()
+const emit = defineEmits<{ start: [], leave: [], open: [id: string] }>()
+
+/** The training for this shift, as long as it has not been done */
+const training = computed(() => props.level.prepare && !progress.levels[props.level.prepare]?.lamps ? levelById(props.level.prepare) : undefined)
 </script>
 
 <template>
@@ -18,6 +23,10 @@ const emit = defineEmits<{ start: [], leave: [] }>()
     </div>
     <p v-if="level.number === 1" class="mt-4 text-xs/5 text-muted">
       Press a part to work it. With the keyboard: Tab or arrow keys to move over the board, Enter to press, P to pause, M for sound.
+    </p>
+    <p v-if="training" class="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[13px]/5">
+      <span>New here? <b class="font-medium text-highlighted">{{ training.title }}</b> explains the parts of this shift.</span>
+      <UButton label="Do the training first" :icon="training.training!.icon" size="sm" color="neutral" variant="subtle" @click="emit('open', training.id)" />
     </p>
     <div class="mt-6 flex flex-wrap gap-2">
       <UButton label="Start the shift" icon="i-lucide-play" size="lg" color="neutral" autofocus @click="emit('start')" />

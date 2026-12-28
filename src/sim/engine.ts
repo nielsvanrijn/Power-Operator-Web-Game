@@ -41,6 +41,7 @@ export function createState(level: LevelDef, seed = 0): SimState {
     lines: {},
     devices: {},
     stock: [...(level.fuseStock ?? [])].sort((a, b) => a - b),
+    struck: [],
     stable: 0,
     trips: 0,
     waited: 0,
@@ -166,6 +167,7 @@ export function step(level: LevelDef, state: SimState): void {
   state.tick++
   announce(level, state)
   runTimers(level, state)
+  strike(level, state)
   leak(level, state)
   settle(level, state)
   heatUp(level, state)
@@ -174,6 +176,23 @@ export function step(level: LevelDef, state: SimState): void {
   passTime(level, state, DT)
   checkFuses(level, state)
   judge(level, state)
+}
+
+/** What falls where in this run of the shift */
+export function strikesOf(level: LevelDef, seed: number): { minute: number, node: NodeId }[] {
+  const { at, orders } = level.storm ?? { at: [], orders: [[]] }
+  return at.map((minute, i) => ({ minute, node: orders[seed % orders.length]![i]! }))
+}
+
+/** A branch shorts the cable for as long as it takes the first protection to open */
+function strike(level: LevelDef, state: SimState) {
+  const now = minuteOf(level, state)
+  const before = now - DT * rateOf(level)
+  state.struck = strikesOf(level, state.seed).filter(s => before < s.minute - 1e-6 && s.minute - 1e-6 <= now).map(s => s.node)
+  if (!state.struck.length) return
+  for (const node of state.struck) state.events.push({ type: 'strike', node })
+  settle(level, state)
+  state.struck = []
 }
 
 /** Reports what the clock brings in this step */
@@ -252,7 +271,8 @@ function settle(level: LevelDef, state: SimState) {
     }
     const line = firstToOpen(level, state, flows)
     if (line) {
-      openDevice(level, state, line, 'short')
+      const same = twins(level, state, flows, line)
+      for (const id of [line, ...same]) openDevice(level, state, id, 'short')
     }
     else {
       const source = level.nodes.find(n => n.kind === 'source' && !state.sources[n.id]!.tripped && flows.sources[n.id]! > 0)
@@ -303,6 +323,15 @@ function firstToOpen(level: LevelDef, state: SimState, flows: Flows): LineId | u
     }))
     .filter(d => d.ratio >= INSTANT)
     .sort((a, b) => Math.abs(b.ratio - a.ratio) > 1e-3 ? b.ratio - a.ratio : a.hops - b.hops)[0]?.id
+}
+
+/** Fuses of the same size that carry the same short melt together */
+function twins(level: LevelDef, state: SimState, flows: Flows, id: LineId): LineId[] {
+  const isFuse = (line: LineId) => level.lines.find(l => l.id === line)!.device?.kind === 'fuse'
+  if (!isFuse(id)) return []
+  const { rating } = state.devices[id]!
+  const same = (line: LineId) => state.devices[line]!.rating === rating && Math.abs(Math.abs(flows.lines[line]!) - Math.abs(flows.lines[id]!)) < rating!
+  return level.lines.filter(l => l.id !== id && isFuse(l.id) && same(l.id)).map(l => l.id)
 }
 
 function openDevice(level: LevelDef, state: SimState, id: LineId, cause: 'overload' | 'short') {
@@ -483,7 +512,8 @@ export function inOrder(level: LevelDef, state: SimState): boolean {
 function judge(level: LevelDef, state: SimState) {
   if (state.status !== 'running') return
   state.stable = inOrder(level, state) ? state.stable + DT : 0
-  const over = !level.clock || minuteOf(level, state) >= level.clock.end
+  const quiet = strikesOf(level, state.seed).every(s => s.minute <= minuteOf(level, state))
+  const over = quiet && (!level.clock || minuteOf(level, state) >= level.clock.end)
   if (over && state.stable >= level.hold - DT / 2) {
     state.status = 'won'
     state.events.push({ type: 'won' })

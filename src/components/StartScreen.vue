@@ -147,6 +147,7 @@ const started = computed(() => Object.keys(progress.levels).length > 0)
 .lesson-item[data-live="true"]::before { background: var(--pw-blue); }
 @media (min-width: 48rem) {
   .lesson-item:not(:first-child)::before { inset: 28px auto auto -14px; width: 14px; height: 1.5px; }
+  .lesson-item:nth-child(5n + 1)::before { display: none; }
 }
 
 .lesson, .shift { cursor: pointer; transition: box-shadow 200ms ease; }

@@ -24,7 +24,7 @@ const { width } = useElementSize(chart)
 
 const feeds = traceFeeds(level).lines
 const lines = watchedLines(level)
-const rowHeight = level.clock || lines.length > 3 ? 27 : 38
+const rowHeight = level.clock && lines.length > 4 ? 23 : level.clock || lines.length > 3 ? 27 : 38
 /** Height of the line at 100 % load; an overload rises above it */
 const full = rowHeight * 0.62
 
@@ -98,7 +98,7 @@ const marks = computed(() => trips.value.map(t => ({ ...t, row: lines.findIndex(
   <section class="panel px-4 pt-3 pb-2" :aria-labelledby="`${uid}-t`">
     <header class="mb-1.5 flex items-center gap-3">
       <h2 :id="`${uid}-t`" class="panel-title shrink-0">{{ level.clock ? 'Day plan' : 'Load' }}</h2>
-      <span class="text-xs text-muted">{{ level.clock ? 'and what each breaker will carry if the board stays as it is' : 'against the limit of each cable and its protection' }}</span>
+      <span class="text-xs text-muted">{{ level.clock ? `and what each breaker${level.fuseStock ? ' and fuse' : ''} will carry if the board stays as it is` : 'against the limit of each cable and its protection' }}</span>
     </header>
     <DayPlan v-if="level.clock" :width="width" :x="x" />
     <div class="timeline grid">

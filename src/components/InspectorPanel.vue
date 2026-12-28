@@ -20,6 +20,18 @@ const amps = computed(() => line.value ? Math.round(Math.abs(state.value.lines[l
 const stock = computed(() => [...new Set(level.fuseStock ?? [])].sort((a, b) => a - b)
   .map(rating => ({ rating, count: state.value.stock.filter(r => r === rating).length })))
 
+/** Everything a short behind this fuse would also run through */
+const above = computed(() => {
+  const list: string[] = []
+  for (let at = line.value?.from; at;) {
+    const l = level.lines.find(x => x.to === at)
+    const d = l && state.value.devices[l.id]
+    if (l?.device && d && (l.device.kind === 'breaker' || l.device.kind === 'fuse')) list.unshift(`${l.device.label} ${d.rating === null ? 'empty' : `${d.rating} A`}`)
+    at = l?.from
+  }
+  return list.join(', ')
+})
+
 const title = computed(() => {
   if (node.value) return node.value.label
   const d = line.value?.device
@@ -65,7 +77,7 @@ const text = computed(() => {
     case 'switch': return 'Opens or closes the cable. It gives no protection.'
     case 'breaker': return device.value!.tripped ? 'Tripped. Press once to set it to off, and again to switch it on.' : `Trips above ${l.device.rating} A, at once on a short. Now ${amps.value} A.`
     case 'timer': return `Closes at ${timeOfDay(device.value!.from!)} and opens at ${timeOfDay(device.value!.from! + l.device.minutes)}.${movable.value ? ' Drag its bar in the plan, or move it here.' : ''}`
-    case 'fuse': return `The cable takes ${l.capacity} A. Now ${amps.value} A.`
+    case 'fuse': return `The cable takes ${l.capacity} A. Now ${amps.value} A.${above.value ? ` Fed through ${above.value}.` : ''}`
   }
   return ''
 })

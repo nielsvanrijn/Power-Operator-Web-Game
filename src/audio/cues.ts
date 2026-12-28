@@ -145,6 +145,11 @@ export const CUES = {
     tone(c, o, { at, freq: 150, to: 38, length: 0.4, gain: 0.42 })
     crackle(c, o, at + 0.03, 0.6, 90, 0.55)
   },
+  /** Wood breaking off and landing on a cable */
+  'branch': (c, o, { at }) => {
+    for (const [i, t] of [0, 0.05, 0.13].entries()) hiss(c, o, { at: at + t, freq: 1100 - i * 220, q: 2.2, length: 0.05, gain: 0.45 })
+    hiss(c, o, { at: at + 0.12, freq: 3400, to: 900, length: 0.35, attack: 0.04, gain: 0.14 })
+  },
   'warning': (c, o, { at }) => { for (const t of [0, 0.17]) beep(c, o, at + t, 740, 0.13) },
   'alarm': (c, o, { at }) => { for (const t of [0, 0.14, 0.28]) beep(c, o, at + t, 988, 0.16) },
   'burnt': (c, o, { at }) => {

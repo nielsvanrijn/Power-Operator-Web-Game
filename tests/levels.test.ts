@@ -4,6 +4,7 @@ import { byTheClock } from '../src/levels/by-the-clock'
 import { coldStart } from '../src/levels/cold-start'
 import { eveningPeak } from '../src/levels/evening-peak'
 import { firstLight } from '../src/levels/first-light'
+import { firstToTrip } from '../src/levels/first-to-trip'
 import { nightProgram } from '../src/levels/night-program'
 import { shortSupply } from '../src/levels/short-supply'
 import { twoHands } from '../src/levels/two-hands'
@@ -495,5 +496,54 @@ describe('Night Program', () => {
       const amps = ahead.find(x => x.line === 'main' && x.start <= timeOf(s) && timeOf(s) < x.end!)!.amps
       expect(Math.round(s.lines.main!.flow)).toBe(amps)
     }
+  })
+})
+
+describe('First to Trip', () => {
+  const l = firstToTrip
+  const FUSES = ['feeder-a', 'feeder-b', 'hospital-feed', 'harbour-feed', 'station-feed', 'old-feed']
+  const fit = (s: SimState, ...ratings: number[]) => act(l, s, ...FUSES.map((line, i) => fuse(line, ratings[i]!)))
+  /** Fits the smallest fuse that will do, two seconds after each branch */
+  const mend = (s: SimState) => {
+    while (s.status === 'running') {
+      wait(l, s, () => FUSES.some(line => s.devices[line]!.blown))
+      if (s.status !== 'running') return
+      wait(l, s, 2)
+      for (const line of FUSES.filter(x => s.devices[x]!.blown)) {
+        const { min, max } = l.fuseNeeds![FUSES.indexOf(line)]!
+        const rating = s.stock.find(r => r >= min && r <= max)
+        if (!rating) return
+        act(l, s, fuse(line, rating))
+      }
+    }
+  }
+
+  it.each([0, 1, 2, 3])('is won with one fuse per branch, storm %i', (seed) => {
+    const s = createState(l, seed)
+    fit(s, 80, 63, 32, 40, 50, 20)
+    mend(s)
+    expect(s.status).toBe('won')
+    expect(s.trips).toBe(3)
+    expect(grade(l, s).lamps).toBe(3)
+  })
+
+  it('blows street and feeder together when they are the same size', () => {
+    const s = createState(l, 1)
+    fit(s, 80, 63, 32, 40, 63, 20)
+    wait(l, s, () => s.trips > 0)
+    expect(s.devices['station-feed']!.blown && s.devices['feeder-b']!.blown).toBe(true)
+    expect(s.devices['feeder-a']!.blown || s.devices.main!.tripped).toBe(false)
+  })
+
+  it('takes out only the street with a smaller fuse there', () => {
+    const s = createState(l, 1)
+    fit(s, 80, 63, 32, 40, 50, 20)
+    wait(l, s, () => s.trips > 0)
+    expect(FUSES.filter(x => s.devices[x]!.blown)).toEqual(['station-feed'])
+    expect(s.loads['old-town']!.supplied).toBe(true)
+  })
+
+  it('has a training for every shift that names one', () => {
+    for (const x of LEVELS) if (x.prepare) expect(LEVELS.find(y => y.id === x.prepare)?.training, x.id).toBeDefined()
   })
 })

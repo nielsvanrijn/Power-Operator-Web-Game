@@ -20,7 +20,7 @@ The simulation runs in fixed steps of 0.1 s, uses no random numbers and no wall-
 - **Cables** have a capacity. Above it they heat up, smoke, burn, and finally burn through for good. Heat lags behind load, so there is time to react.
 - **Fuses** blow when loaded above their rating; the further over, the faster. A blown fuse is gone. A fuse rated above its cable does not protect that cable, so the shift cannot be signed off with one.
 - **Breakers** trip on the same principle but can be reset: off first, then on.
-- **Shorts** draw thousands of amps. The smallest protection upstream of the fault opens at once; if there is none, the source itself trips. Closing onto a short trips again.
+- **Shorts** draw thousands of amps. The smallest protection upstream of the fault opens at once, and two fuses of the same size on that path melt together; if there is none, the source itself trips. Closing onto a short trips again.
 - **Junctions** join one common cable to one of several outgoing cables. A path exists only if the junctions at both ends point at it.
 - **Water** raises the level in a leaking junction box. Above 60 % a live box shorts. A dead box can be pumped dry and repaired; a live box cannot be opened.
 - **The clock.** Some shifts run by the time of day, a few minutes to the second, and last until a fixed hour. Demand, sun and wind then follow a profile that is on the plan from the start: nothing comes as a surprise.
@@ -29,6 +29,7 @@ The simulation runs in fixed steps of 0.1 s, uses no random numbers and no wall-
 - **Timers** close at their start and open when the job is done. They can be moved until they start, not switched by hand.
 - **Sun and wind** feed in what they have, up to what their island uses. They cannot start a dead grid.
 - **Battery banks** charge, supply or rest. Charging makes them a customer; supplying works like sun and wind, until they are empty.
+- **Storms** drop branches on cables. Each is a short that burns away in the same flash, so it costs whatever protection opened. The plan shows how long the storm lasts, not when or where something falls; the seed picks one of a few fixed orders.
 - **Motors** draw a multiple of their normal current for the first seconds, every time power comes back.
 
 ## Components
@@ -61,7 +62,7 @@ The simulation runs in fixed steps of 0.1 s, uses no random numbers and no wall-
 | --- | --- |
 | Electric arcs | contacts opening or closing under load, trips, a blown fuse, power leaving the intake |
 | Lightning running along a cable | power arriving, from the side it comes from |
-| Red lightning from a breaker or fuse | the way to a short; it stops at the device while the fault is unknown |
+| Red lightning from a breaker or fuse | the way to a short, such as a fallen branch; it stops at the device while the fault is unknown |
 | Short crackles on a cable | current; more load crackles more often |
 | Pale flicker on a cable | this cable just went dead |
 | Current running round a load | this load just got power |
@@ -87,6 +88,7 @@ All sound is generated in the browser, there are no recordings. Like the effects
 | Rising or falling notes | customers gaining or losing power, one note each |
 | Horn, chime, tick | something arrives, a job is done, a timer switches |
 | Motor running up | a motor starting |
+| Wood cracking | a branch comes down |
 | Bang | a short; its direction stays out of it while the box is unopened |
 | Two beeps, three beeps | a cable smokes, a cable burns |
 | Drip | water in a junction box |
@@ -100,7 +102,7 @@ A quiet, modern control room in the style of the agent components from `ui-vue`:
 - **Board** (after Agent Board, Agent Consensus and Agent Loop): cards joined by cables that meet them in a port. Each feeder has its own colour, which everything behind it takes over, so a rerouted load visibly changes hands. A wider glow and faster pulses mean more current; hollow ports are dead.
 - **Work order** (after Model Router): the total load fans out to the customers, and a branch lights up once it has power.
 - **Load** (after Agent Timing): what each breaker and fuse carried during the shift, with its limit as a dotted line, overload hatched and trips crossed.
-- **Day plan** (after Run Window): in shifts with a clock, a lane for every crew, job and profile, with the load of each breaker below it on the same time axis. The dashed part is a forecast: what the breaker will carry if the board stays as it is. Timers are bars that can be dragged, and the forecast moves along.
+- **Day plan** (after Run Window): in shifts with a clock, a lane for every crew, storm, job and profile, with the load of each breaker below it on the same time axis. The dashed part is a forecast: what the breaker will carry if the board stays as it is. Timers are bars that can be dragged, and the forecast moves along.
 - **Energy spread** (after Token Flow): with more than one origin, the work order shows bands from each source, field and bank to the customers, as wide as their current.
 - **Faults** (after Taint Flow): one pill per kind of trouble, a shield on whatever opened, and a red dashed edge around earthed sites.
 
@@ -116,7 +118,7 @@ The sources and their licence are in [THIRD-PARTY.md](THIRD-PARTY.md).
 
 ## Teaching
 
-Five short training levels introduce the parts one by one, and with them the panels around the board. A guide points at one thing at a time: it explains with the clock stopped, or asks for an action and moves on once the board shows the result. Working ahead is fine, the guide skips what is already done, and it can be closed. Training has no lamps, only a list of what was learned.
+Ten short training levels introduce the parts one by one, and with them the panels around the board. A guide points at one thing at a time: it explains with the clock stopped, or asks for an action and moves on once the board shows the result. Where time would run out while someone is still reading, the clock waits for that action too. Working ahead is fine, the guide skips what is already done, and it can be closed. Training has no lamps, only a list of what was learned.
 
 | Training | Parts | Panels |
 | --- | --- | --- |
@@ -125,6 +127,13 @@ Five short training levels introduce the parts one by one, and with them the pan
 | 3 **Overload** | feeders, tripping and resetting | load, faults, desk log |
 | 4 **Fuses** | fuse holder, cable limit, gauge | picking a fuse in the details |
 | 5 **Leaks** | junction box, pump station | repairing in the details, the clock |
+| 6 **Day plan** | jobs and crews by the clock | day plan, skipping ahead |
+| 7 **Sun and storage** | solar field, battery bank | energy spread |
+| 8 **Motors** | starting current, restarting after a trip | load |
+| 9 **Timers** | timer | planning first, moving bars, the forecast |
+| 10 **Fuse order** | two fuses in a row | faults |
+
+Each shift names the training that prepares for it, and its briefing offers that one as long as it has not been done.
 
 In the shifts each level introduces one idea and combines it with the previous ones. The briefing names the idea in two or three sentences; hints reveal the reasoning one step at a time.
 
@@ -140,7 +149,7 @@ In the shifts each level introduces one idea and combines it with the previous o
 | 6 | **Evening Peak** | Demand rises while the sun goes down; fill a battery bank early, use it late | playable |
 | 7 | **Cold Start** | Restart a dead grid from one small generator; motors draw extra on starting | playable |
 | 8 | **Night Program** | Everything is planned beforehand: move the timers until the load fits, then watch | playable |
-| 9 | **First to Trip** | Selectivity: choose ratings so a fault takes out one street, not the town | idea |
+| 9 | **First to Trip** | Selectivity: choose ratings so a fault takes out one street, not the town | playable |
 | 10 | **Deep Freeze** | Coolant keeps an undersized cable alive; too much freezes the switches (frost) | idea |
 | 11 | **Loose Contact** | An intermittent fault: arcing shows up only under load, so test section by section | idea |
 | 12 | **Salt Storm** | Wet Feet at scale: several leaks, one pump, and a choice about who goes dark first | idea |

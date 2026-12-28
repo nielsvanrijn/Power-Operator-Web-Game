@@ -6,6 +6,7 @@ export const nightProgram: LevelDef = {
   number: 8,
   title: 'Night Program',
   tagline: 'Four jobs, one night, and the clock does the switching',
+  prepare: 'timers',
   briefing: [
     'Four customers want their power tonight, and none of them cares exactly when. Their timers do the switching, so all your work is done before the night begins.',
     'Drag the bars in the plan. Below them you see what each feeder will carry. Once it all fits, start the night and watch.',

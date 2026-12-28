@@ -6,6 +6,7 @@ export const eveningPeak: LevelDef = {
   number: 6,
   title: 'Evening Peak',
   tagline: 'The sun goes down just when everyone comes home',
+  prepare: 'storage',
   briefing: [
     'This afternoon there is power to spare. Tonight New Town cooks, the cinema opens and the solar field goes dark, and feeder B cannot carry that on its own.',
     'There is a battery bank on feeder B. It is nearly empty, so fill it while it is quiet, and keep it for when it counts.',

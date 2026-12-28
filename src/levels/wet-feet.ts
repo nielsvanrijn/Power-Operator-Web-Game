@@ -5,6 +5,7 @@ export const wetFeet: LevelDef = {
   number: 3,
   title: 'Wet Feet',
   tagline: 'A leaking junction box is shorting the ring',
+  prepare: 'leaks',
   briefing: [
     'A ring cable runs through three cellar boxes, so everyone can be fed from two sides. S3 is open on purpose: that is where the two halves meet.',
     'Damp has been reported in one of the boxes. Find it, cut it out of the ring, keep the pump and the hospital running from the other side, and repair it.',

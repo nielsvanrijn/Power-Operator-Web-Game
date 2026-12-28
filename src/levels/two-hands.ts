@@ -5,6 +5,7 @@ export const twoHands: LevelDef = {
   number: 4,
   title: 'Two Hands',
   tagline: 'Two generators, one town, and thin cables in between',
+  prepare: 'overload',
   briefing: [
     'The mainland link is down. Two diesel generators have to carry the town, and neither can do it alone.',
     'The market sits between them on two thin cables. Feed it from both sides and the halves are joined: from then on the current finds its own way. Watch the meters.',

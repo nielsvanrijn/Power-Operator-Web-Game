@@ -110,7 +110,7 @@ useGameEvent((e) => {
     if (e.cause === 'short') sparks.value?.trigger(undefined, { preset: 'burst', color: 'var(--ui-error)', intensity: 1.2 })
   }
   // An unopened box keeps its secret; the breaker shows the arc instead
-  if (e.type === 'short' && (props.node?.kind === 'earth' || state.value.boxes[props.node!.id]?.inspected))
+  if (e.type === 'short' && state.value.boxes[e.node]?.inspected !== false)
     sparks.value?.trigger(undefined, { preset: 'trace', color: 'var(--ui-error)', intensity: 1.4 })
   if (e.type === 'starting') spark('burst', 0.9, 'var(--ui-warning)')
   if (e.type === 'served') spark('trace', 0.8, 'var(--ui-success)')

@@ -21,7 +21,7 @@ const HURRY = 6
 /** Seconds before something happens at which that stops */
 const NOTICE = 3
 /** What ends it at once */
-const STOPS = new Set<SimEvent['type']>(['trip', 'blow', 'source-trip', 'short', 'smoke', 'crew-soon', 'crew-out', 'full', 'empty'])
+const STOPS = new Set<SimEvent['type']>(['strike', 'trip', 'blow', 'source-trip', 'short', 'smoke', 'crew-soon', 'crew-out', 'full', 'empty'])
 
 const roundTime = (seconds: number) => Math.round(seconds * 10) / 10
 
@@ -45,7 +45,7 @@ export function createGame(level: LevelDef) {
   const steps = level.training?.guide ?? []
   const stepAt = ref(0)
   const lesson = computed(() => phase.value === 'running' || phase.value === 'paused' ? steps[stepAt.value] : undefined)
-  const advance = (at = stepAt.value) => (stepAt.value = currentStep(steps, at, state.value, selected.value?.id))
+  const advance = (at = stepAt.value) => (stepAt.value = currentStep(level, at, state.value, selected.value?.id))
 
   function report(message: Message) {
     log.value = [{ ...message, id: entry++, time: timeOf(state.value) }, ...log.value].slice(0, 40)
@@ -89,7 +89,7 @@ export function createGame(level: LevelDef) {
     const passed = Math.min(MAX_CATCH_UP, (now - last) / 1000)
     last = now
     // The clock waits while the guide explains something
-    if (phase.value !== 'running' || (lesson.value && !lesson.value.until)) return
+    if (phase.value !== 'running' || (lesson.value && (!lesson.value.until || lesson.value.still))) return
     owed += passed * (hurry.value ? HURRY : progress.relaxed ? 0.5 : 1)
     while (owed >= DT && phase.value === 'running') {
       owed -= DT

@@ -33,7 +33,7 @@ onBeforeUnmount(() => {
 
 <template>
   <UApp>
-    <LevelScreen v-if="level" :key="level.id" :level="level" :next="next" @leave="go()" @next="go(next?.id)" />
+    <LevelScreen v-if="level" :key="level.id" :level="level" :next="next" @leave="go()" @next="go(next?.id)" @open="go" />
     <StartScreen v-else @play="go" />
   </UApp>
 </template>

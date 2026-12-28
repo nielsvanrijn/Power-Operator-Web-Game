@@ -106,11 +106,23 @@ export interface ClockDef {
   ready?: number
 }
 
+/** Branches that come down on cables, each a short that burns away in the same flash */
+export interface StormDef {
+  /** When it can be expected, for the plan */
+  during?: Span
+  /** Minutes at which something falls */
+  at: number[]
+  /** Where, in that order; the seed picks one of these lists */
+  orders: NodeId[][]
+}
+
 export interface LevelDef {
   id: string
   number: number
   title: string
   tagline: string
+  /** The training that explains what this shift needs */
+  prepare?: string
   /** Marks a training level, which explains itself while it is played */
   training?: Training
   briefing: string[]
@@ -126,6 +138,7 @@ export interface LevelDef {
   fuseNeeds?: FuseNeed[]
   /** One of `boxes` starts leaking at `start`; the seed picks which */
   leak?: { start: number, boxes: NodeId[] }
+  storm?: StormDef
   clock?: ClockDef
   /** The clock waits until the player starts it */
   planFirst?: boolean
@@ -143,7 +156,7 @@ export interface Training {
   learned: string[]
 }
 
-export type PanelName = 'details' | 'order' | 'hints' | 'log' | 'load' | 'faults' | 'clock'
+export type PanelName = 'details' | 'order' | 'hints' | 'log' | 'load' | 'faults' | 'clock' | 'skip'
 
 export interface GuideStep {
   title: string
@@ -154,6 +167,8 @@ export interface GuideStep {
   until?: Goal[]
   /** Leaves the step out unless this is the case */
   when?: Goal
+  /** The clock waits for the player to do it */
+  still?: boolean
 }
 
 export type Goal =
@@ -162,6 +177,15 @@ export type Goal =
   | { kind: 'fused', line: LineId, rating: number }
   | { kind: 'selected', id: string }
   | { kind: 'inspected' | 'repaired', node: NodeId }
+  | { kind: 'mode', node: NodeId, mode: StoreMode }
+  | { kind: 'charged', node: NodeId, amount: number }
+  /** A job done, or a motor up to speed */
+  | { kind: 'served' | 'running', node: NodeId }
+  | { kind: 'blown', line: LineId }
+  /** Two timers that no longer overlap */
+  | { kind: 'apart', lines: [LineId, LineId] }
+  | { kind: 'reached', minute: number }
+  | { kind: 'started' }
   | { kind: 'won' }
 
 export type Objective =
@@ -218,6 +242,8 @@ export type SimEvent =
   | { type: 'trip', line: LineId, cause: 'overload' | 'short' }
   | { type: 'blow', line: LineId, cause: 'overload' | 'short' }
   | { type: 'source-trip', node: NodeId }
+  /** Something falls on the cable here */
+  | { type: 'strike', node: NodeId }
   | { type: 'short', node: NodeId }
   | { type: 'smoke' | 'fire' | 'burnt', line: LineId }
   | { type: 'damp' }
@@ -257,6 +283,8 @@ export interface SimState {
   lines: Record<LineId, LineState>
   devices: Record<LineId, DeviceState>
   stock: number[]
+  /** Where something lies on the cable at this very moment */
+  struck: NodeId[]
   /** Seconds the grid has been in order */
   stable: number
   trips: number

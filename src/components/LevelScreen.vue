@@ -16,7 +16,7 @@ import ReportDialog from './ReportDialog.vue'
 import SupplyRouter from './SupplyRouter.vue'
 
 const props = defineProps<{ level: LevelDef, next?: LevelDef }>()
-const emit = defineEmits<{ leave: [], next: [] }>()
+const emit = defineEmits<{ leave: [], next: [], open: [id: string] }>()
 
 const game = createGame(props.level)
 provideGame(game)
@@ -152,7 +152,7 @@ onBeforeUnmount(() => {
       </aside>
     </div>
 
-    <BriefingDialog v-if="phase === 'briefing' && !level.training" :level="level" @start="restart" @leave="emit('leave')" />
+    <BriefingDialog v-if="phase === 'briefing' && !level.training" :level="level" @start="restart" @leave="emit('leave')" @open="emit('open', $event)" />
     <ReportDialog v-if="phase === 'over' && reported" :next="next" @retry="restart" @next="emit('next')" @leave="emit('leave')" />
     <GuideCoach v-if="level.training" />
   </div>

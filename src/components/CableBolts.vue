@@ -72,7 +72,8 @@ function faultPath(tripped: LineId, fault: string): [LineId, 0 | 1][] {
         for (let step = from.get(id)!; step.node; step = from.get(step.node)!) path.push([step.line, 0], [step.line, 1])
         return path
       }
-      if (from.has(other) || !conducts(level, state.value, l.id)) continue
+      // Two fuses that melt in one flash were both still carrying it
+      if (from.has(other) || !(conducts(level, state.value, l.id) || state.value.devices[l.id]?.blown)) continue
       from.set(other, { line: l.id, node: id })
       queue.push(other)
     }
@@ -84,8 +85,7 @@ let fault: string | undefined
 useGameEvent((e) => {
   if (e.type === 'short') {
     // An unopened box keeps its secret
-    const known = level.nodes.find(n => n.id === e.node)!.kind === 'earth' || state.value.boxes[e.node]?.inspected
-    fault = known ? e.node : undefined
+    fault = state.value.boxes[e.node]?.inspected === false ? undefined : e.node
   }
   if ((e.type === 'trip' || e.type === 'blow') && e.cause === 'short') {
     const path = fault ? faultPath(e.line, fault) : []

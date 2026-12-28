@@ -17,8 +17,9 @@ function follow(level: LevelDef, state: SimState, goal: Goal): string | undefine
     case 'selected': return goal.id
     case 'inspected': apply(level, state, { type: 'inspect', node: goal.node }); return goal.node
     case 'repaired': wait(() => apply(level, state, { type: 'repair', node: goal.node }).ok); return goal.node
-    case 'tripped':
-    case 'won': wait(() => reached(goal, state)); return
+    case 'mode': apply(level, state, { type: 'mode', node: goal.node, mode: goal.mode }); return goal.node
+    case 'apart': apply(level, state, { type: 'program', line: goal.lines[1], from: 24 * 60 }); return
+    default: wait(() => reached(goal, level, state))
   }
 }
 
@@ -27,11 +28,11 @@ describe.each(TRAINING.map(l => [l.title, l] as const))('guide of %s', (_, level
 
   it('leads to a win, one step at a time', () => {
     const state = createState(level)
-    let at = currentStep(steps, 0, state)
+    let at = currentStep(level, 0, state)
     for (let turns = 0; at < steps.length && turns < 40; turns++) {
       const { until, title } = steps[at]!
       const selected = until && follow(level, state, until[0]!)
-      const now = currentStep(steps, until ? at : at + 1, state, selected)
+      const now = currentStep(level, until ? at : at + 1, state, selected)
       expect(now, `"${title}" does not lead on`).toBeGreaterThan(at)
       at = now
     }
@@ -54,10 +55,11 @@ describe('currentStep', () => {
 
   it('skips what is already done and what does not apply', () => {
     const steps: GuideStep[] = [{ ...base, until: [closed] }, { ...base, when: { kind: 'tripped', line: 'main' } }, base]
+    const guided = { ...level, training: { ...level.training!, guide: steps } }
     const state = createState(level)
-    expect(currentStep(steps, 0, state)).toBe(0)
+    expect(currentStep(guided, 0, state)).toBe(0)
     apply(level, state, { type: 'toggle', line: 'main' })
-    expect(currentStep(steps, 0, state)).toBe(2)
-    expect(currentStep(steps, 3, state)).toBe(3)
+    expect(currentStep(guided, 0, state)).toBe(2)
+    expect(currentStep(guided, 3, state)).toBe(3)
   })
 })

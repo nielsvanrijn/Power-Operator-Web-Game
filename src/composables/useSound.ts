@@ -9,6 +9,7 @@ export const EVENT_CUES: Record<SimEvent['type'], Cue> = {
   'trip': 'trip',
   'blow': 'blow',
   'source-trip': 'trip',
+  'strike': 'branch',
   'short': 'short',
   'smoke': 'warning',
   'fire': 'alarm',

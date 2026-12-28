@@ -15,7 +15,7 @@ const { level, state, phase, act, select } = useGame()
 /** Minutes a timer moves at a time */
 const SNAP = 15
 const clockDef = level.clock!
-const many = level.nodes.filter(n => 'jobs' in n || 'profile' in n || 'during' in n).length > 4
+const many = !level.storm && level.nodes.filter(n => 'jobs' in n || 'profile' in n || 'during' in n).length > 4
 const LANE = many ? 23 : 27
 
 const at = (minute: number) => props.x(secondsAt(level, minute))
@@ -39,6 +39,8 @@ interface Lane {
   icon: string
   color: string
   crew?: boolean
+  /** What it is doing once it is here */
+  busy?: string
   bars: Bar[]
   /** The hours a timer may use */
   hours?: readonly [number, number]
@@ -55,12 +57,14 @@ function stepsOf(profile: Profile) {
   return { line, area: `${line}V${LANE - 4}H${list[0]!.x0}Z`, labels: list.filter(s => s.x1 - s.x0 > 32).map(s => ({ x: s.x0 + 5, y: y(s.amps) < LANE / 2 ? y(s.amps) + 12 : y(s.amps) - 4, text: `${s.amps} A` })) }
 }
 
-const lanes = computed<Lane[]>(() => level.nodes.flatMap((n): Lane[] => {
-  if (n.kind === 'earth' && n.during) {
-    const [from, to] = n.during
-    const phaseNow = now.value < from ? 'ahead' : now.value < to ? 'running' : 'done'
-    return [{ id: n.id, label: n.label, icon: 'i-lucide-hard-hat', color: 'var(--ui-error)', crew: true, bars: [{ key: 'crew', from, to, share: 0, text: 'Keep dead', state: phaseNow }] }]
-  }
+/** Span of a crew or a storm */
+function visit(id: string, label: string, icon: string, text: string, busy: string, [from, to]: readonly [number, number]): Lane {
+  const phaseNow = now.value < from ? 'ahead' : now.value < to ? 'running' : 'done'
+  return { id, label, icon, color: 'var(--ui-error)', crew: true, busy, bars: [{ key: id, from, to, share: 0, text, state: phaseNow }] }
+}
+
+const lanes = computed<Lane[]>(() => [...level.storm?.during ? [visit('storm', 'Storm', 'i-lucide-cloud-lightning', 'Branches may fall', 'here now', level.storm.during)] : [], ...level.nodes.flatMap((n): Lane[] => {
+  if (n.kind === 'earth' && n.during) return [visit(n.id, n.label, 'i-lucide-hard-hat', 'Keep dead', 'at work', n.during)]
   if (n.kind === 'renewable') return [{ id: n.id, label: n.label, icon: n.icon, color: 'var(--pw-teal)', bars: [], steps: stepsOf(n.profile) }]
   if (n.kind !== 'load') return []
   if (n.profile) return [{ id: n.id, label: n.label, icon: n.icon, color: colorOf(n.id), bars: [], steps: stepsOf(n.profile) }]
@@ -80,7 +84,7 @@ const lanes = computed<Lane[]>(() => level.nodes.flatMap((n): Lane[] => {
     }
   })
   return [{ id: n.id, label: line ? `${n.label}, ${n.demand} A` : n.label, icon: n.icon, color, bars, hours: line && [n.jobs[0]!.from, n.jobs[0]!.to], timer: line?.id }]
-}))
+})])
 
 /* Moving the start of a timer, with the pointer or the arrow keys */
 const drag = ref<{ line: string, x: number, from: number }>()
@@ -112,7 +116,7 @@ function onKey(e: KeyboardEvent, lane: Lane) {
   move(lane, lane.bars[0]!.from + by * (e.shiftKey ? 4 : 1))
 }
 
-const spoken = (lane: Lane, b: Bar) => `${lane.label}, ${timeOfDay(b.from)} to ${timeOfDay(b.to)}, ${{ ahead: 'still to come', waiting: 'waiting for power', running: lane.crew ? 'at work' : 'has power', done: 'done' }[b.state]}`
+const spoken = (lane: Lane, b: Bar) => `${lane.label}, ${timeOfDay(b.from)} to ${timeOfDay(b.to)}, ${{ ahead: 'still to come', waiting: 'waiting for power', running: lane.busy ?? 'has power', done: 'done' }[b.state]}`
 </script>
 
 <template>
@@ -138,7 +142,7 @@ const spoken = (lane: Lane, b: Bar) => `${lane.label}, ${timeOfDay(b.from)} to $
             class="plan-bar absolute inset-y-[3px] flex items-center gap-1 overflow-hidden rounded-md px-1.5 text-[11px] leading-none font-medium whitespace-nowrap tabular-nums"
             :class="{ 'plan-crew': l.crew, 'plan-timer': canMove(l), 'plan-held': drag?.line === l.timer && !!l.timer }"
             :data-state="b.state"
-            :style="{ left: `${at(b.from)}px`, width: `${at(b.to) - at(b.from)}px` }"
+            :style="{ left: `${at(b.from)}px`, width: `${at(b.to) - at(b.from)}px`, paddingInline: at(b.to) - at(b.from) < 56 ? '4px' : undefined }"
             :role="canMove(l) ? 'slider' : 'img'"
             :tabindex="canMove(l) ? 0 : undefined"
             :aria-label="canMove(l) ? `Start of ${l.label}` : spoken(l, b)"

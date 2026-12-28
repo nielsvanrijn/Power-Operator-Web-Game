@@ -19,7 +19,7 @@ const loss = state.value.loss && explainLoss(level, state.value.loss)
 const time = timeOf(state.value)
 
 const done = level.training ? 'Training completed' : 'Shift completed'
-const onward = computed(() => props.next?.training ? 'Next training' : level.training ? 'Start the first shift' : 'Next shift')
+const onward = computed(() => props.next?.training ? 'Next training' : level.training ? 'Go to the shifts' : 'Next shift')
 
 /** What the third lamp is for */
 const third = computed(() => {
@@ -28,9 +28,10 @@ const third = computed(() => {
   if (ready !== undefined) return { text: `Every job done by ${timeOfDay(ready)}`, detail: timeOfDay(state.value.readyAt!) }
   return { text: `Within ${clock(level.par)}`, detail: clock(time) }
 })
+const count = (n: number) => level.storm ? `${n} blown ${n === 1 ? 'fuse' : 'fuses'}` : `${n} ${n === 1 ? 'trip' : 'trips'}`
 const rows = computed(() => level.training ? level.training.learned.map(text => ({ done: true, text, detail: undefined })) : [
   { done: true, text: 'Shift completed', detail: undefined },
-  { done: result.clean, text: level.allowedTrips ? `No more than ${level.allowedTrips} trip` : 'No trips or blown fuses', detail: `${state.value.trips} ${state.value.trips === 1 ? 'trip' : 'trips'}` },
+  { done: result.clean, text: level.allowedTrips ? `No more than ${count(level.allowedTrips)}` : 'No trips or blown fuses', detail: count(state.value.trips) },
   { done: result.fast, ...third.value },
 ])
 

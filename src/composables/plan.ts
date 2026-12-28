@@ -22,6 +22,7 @@ export function marksOf(level: LevelDef, state: SimState): Mark[] {
     if (n.kind === 'earth' && n.during) marks.push({ minute: n.during[0], text: `${n.label} starts` }, { minute: n.during[1], text: `${n.label} leaves` })
     if ('profile' in n) n.profile?.slice(1).forEach(([minute, amps]) => marks.push({ minute, text: `${n.label} goes to ${amps} A` }))
   }
+  if (level.storm?.during) marks.push({ minute: level.storm.during[0], text: 'Storm arrives' }, { minute: level.storm.during[1], text: 'Storm is over' })
   return marks.map(m => ({ at: secondsAt(level, m.minute), text: m.text })).sort((a, b) => a.at - b.at)
 }
 

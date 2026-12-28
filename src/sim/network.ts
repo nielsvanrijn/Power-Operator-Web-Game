@@ -40,6 +40,7 @@ export function joined(level: LevelDef, state: SimState, id: LineId, end: NodeId
 export const SHORT_AT = 0.6
 
 function isEarthed(level: LevelDef, state: SimState, id: NodeId) {
+  if (state.struck.includes(id)) return true
   const node = level.nodes.find(n => n.id === id)!
   return (node.kind === 'earth' && (!node.during || within(node.during, minuteOf(level, state)))) || (node.kind === 'box' && state.boxes[id]!.water >= SHORT_AT)
 }

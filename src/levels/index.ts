@@ -3,18 +3,24 @@ import { byTheClock } from './by-the-clock'
 import { coldStart } from './cold-start'
 import { eveningPeak } from './evening-peak'
 import { firstLight } from './first-light'
+import { firstToTrip } from './first-to-trip'
 import { nightProgram } from './night-program'
 import { shortSupply } from './short-supply'
+import { dayPlan } from './training/day-plan'
+import { fuseOrder } from './training/fuse-order'
 import { fuses } from './training/fuses'
 import { junctions } from './training/junctions'
 import { leaks } from './training/leaks'
+import { motors } from './training/motors'
 import { overload } from './training/overload'
 import { powerOn } from './training/power-on'
+import { storage } from './training/storage'
+import { timers } from './training/timers'
 import { twoHands } from './two-hands'
 import { wetFeet } from './wet-feet'
 
-export const TRAINING = [powerOn, junctions, overload, fuses, leaks]
-export const SHIFTS = [firstLight, shortSupply, wetFeet, twoHands, byTheClock, eveningPeak, coldStart, nightProgram]
+export const TRAINING = [powerOn, junctions, overload, fuses, leaks, dayPlan, storage, motors, timers, fuseOrder]
+export const SHIFTS = [firstLight, shortSupply, wetFeet, twoHands, byTheClock, eveningPeak, coldStart, nightProgram, firstToTrip]
 /** In the order they are meant to be played */
 export const LEVELS: LevelDef[] = [...TRAINING, ...SHIFTS]
 

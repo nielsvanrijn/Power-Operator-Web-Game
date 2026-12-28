@@ -20,7 +20,10 @@ export function describe(level: LevelDef, state: SimState, event: SimEvent): Mes
       return { severity: 'alarm', text: `Fuse ${lineLabel(level, event.line)} blew on ${event.cause === 'short' ? 'a short' : 'overload'}` }
     case 'source-trip':
       return { severity: 'alarm', text: `${nodeLabel(level, event.node)} shut itself down` }
+    case 'strike':
+      return { severity: 'warning', text: `A branch came down at ${nodeLabel(level, event.node)}` }
     case 'short': {
+      if (level.storm) return undefined
       const box = state.boxes[event.node]
       // Which box it is stays for the player to find out
       if (box && !box.inspected) return { severity: 'alarm', text: 'Short to earth somewhere in the ring' }
@@ -109,7 +112,9 @@ export function explainLoss(level: LevelDef, loss: LossReason): { title: string,
       return {
         title: 'Out of fitting fuses',
         cause: 'The fuses that are left can no longer cover every cable.',
-        tip: 'Before closing the breaker, check each holder: load ≤ fuse ≤ cable.',
+        tip: level.storm
+          ? 'Every branch costs one fuse, or two when a street fuse is as large as its feeder. Keep the one near the customer smaller.'
+          : 'Before closing the breaker, check each holder: load ≤ fuse ≤ cable.',
       }
   }
 }

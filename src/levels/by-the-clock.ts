@@ -6,6 +6,7 @@ export const byTheClock: LevelDef = {
   number: 5,
   title: 'By the Clock',
   tagline: 'A harbour morning where everyone has an appointment',
+  prepare: 'day-plan',
   briefing: [
     'Two feeders of 50 A each, and a day plan that does not wait. The ferry and the crane come to the same quay, and at 07:20 a crew starts work on the cable of feeder B.',
     'The plan under the board shows who comes when, and what each feeder will carry if you leave the board as it is. Act before the hatched parts get there.',

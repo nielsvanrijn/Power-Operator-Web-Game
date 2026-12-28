@@ -13,7 +13,6 @@ import type { NodeDef } from '../sim/types'
 
 const { level, state, phase } = useGame()
 
-const LANE = 27
 const TOP = 13
 const NAMES = 158
 /** Length of a pulse in px */
@@ -22,6 +21,10 @@ const TAIL = 36
 const feeds = computed(() => traceFeeds(level, state.value).nodes)
 const isCustomer = (n: NodeDef) => n.kind === 'load' || n.kind === 'store'
 const customers = level.nodes.filter(isCustomer)
+const origins = level.nodes.filter(n => n.kind === 'source' || n.kind === 'renewable' || n.kind === 'store')
+const mixed = origins.length > 1
+/** Wide enough apart to leave room for the names of the origins on the other side */
+const LANE = Math.max(27, mixed ? (origins.length * 36 - TOP * 2) / Math.max(1, customers.length - 1) : 0)
 const items = computed(() => customers.flatMap((n) => {
   const color = toneColor(feeds.value.get(n.id))
   if (n.kind === 'store') {
@@ -74,8 +77,6 @@ const lanes = computed(() => {
 /* With more than one origin, bands show whose power goes where; a band is as wide as its current */
 const ORIGIN = 58
 const PER_AMP = 0.32
-const origins = level.nodes.filter(n => n.kind === 'source' || n.kind === 'renewable' || n.kind === 'store')
-const mixed = origins.length > 1
 const originColor = (n: NodeDef) => n.kind === 'renewable'
   ? 'var(--pw-teal)'
   : n.kind === 'store' ? 'var(--pw-lime)' : toneColor(origins.filter(o => o.kind === 'source').length > 1 ? level.lines.find(l => l.from === n.id)?.tone : undefined)

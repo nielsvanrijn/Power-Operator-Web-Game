@@ -17,7 +17,7 @@ export const leaks: LevelDef = {
       { target: { part: 'S1' }, title: 'Back in service', text: 'Close S1 again.', until: [{ kind: 'closed', line: 'S1' }] },
       { target: { part: 'QA' }, title: 'And QA', text: 'Switch QA on. The cinema gets its power back through the repaired box.', until: [{ kind: 'closed', line: 'QA' }] },
       { target: { panel: 'clock' }, title: 'Time to think', text: 'In a real shift the clock matters. You can always pause and keep working, or play at half speed.' },
-      { target: { panel: 'order' }, title: 'Hold it stable', text: 'One more time, until the bar is full. After this you are ready for your first shift.', until: [{ kind: 'won' }] },
+      { target: { panel: 'order' }, title: 'Hold it stable', text: 'One more time, until the bar is full.', until: [{ kind: 'won' }] },
     ],
     learned: ['Isolate a box on every side before you open it', 'A pump station with power dries a dead box', 'Pausing is free, and the board still works'],
   },

@@ -5,6 +5,7 @@ export const shortSupply: LevelDef = {
   number: 2,
   title: 'Short Supply',
   tagline: 'Fuses, ratings and cables that can only take so much',
+  prepare: 'fuses',
   briefing: [
     'The town hangs on two old feeders, and neither can carry everyone. Decide which feeder takes the school and which takes the cold store.',
     'Then fit the fuses. There are few spares, and whatever blows is gone.',

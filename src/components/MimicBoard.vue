@@ -125,6 +125,7 @@ function onKeydown(e: KeyboardEvent) {
           :icon="planning ? 'i-lucide-play' : hurry ? 'i-lucide-pause' : 'i-lucide-fast-forward'"
           size="xs"
           color="neutral"
+          data-guide="skip"
           :variant="planning ? 'solid' : hurry ? 'subtle' : 'soft'"
           :disabled="phase !== 'running' && phase !== 'paused'"
           :title="planning ? undefined : 'Runs the clock fast until something needs you'"

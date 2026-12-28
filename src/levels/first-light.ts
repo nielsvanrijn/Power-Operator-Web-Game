@@ -5,6 +5,7 @@ export const firstLight: LevelDef = {
   number: 1,
   title: 'First Light',
   tagline: 'Route power through the right junctions',
+  prepare: 'junctions',
   briefing: [
     'The harbour is dark and the lighthouse runs on its battery. You have one intake and a few junctions to bring power to the quay.',
     'Two sites are earthed because crews are working on them. Never route power there: it is a dead short.',

@@ -5,6 +5,7 @@ export const coldStart: LevelDef = {
   number: 7,
   title: 'Cold Start',
   tagline: 'One small generator and three heavy motors',
+  prepare: 'motors',
   briefing: [
     'The storm took the whole grid down. You have one generator of 90 A, a battery bank that is almost empty, and a hospital on its own battery.',
     'Running, everything fits. Starting does not: a motor takes five times its normal current for the first seconds. Bring the town back one motor at a time.',
