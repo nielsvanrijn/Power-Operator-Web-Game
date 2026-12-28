@@ -1,11 +1,13 @@
 import { computed, inject, onBeforeUnmount, onScopeDispose, provide, ref, type InjectionKey } from 'vue'
-import { minuteOf } from '../sim/clock'
+import { minuteOf, rateOf } from '../sim/clock'
 import { coolantLasts, chillerOf } from '../sim/cooling'
 import { apply, createState, DT, forecast, grade, lineRatio, oversized, step, timeOf } from '../sim/engine'
+import { alone, COLLAPSE, flywheelOf, inBand, NORMAL_HZ } from '../sim/frequency'
 import { currentStep } from '../sim/guide'
 import { GUARD_TIME } from '../sim/joints'
 import type { Action, LevelDef, SimEvent } from '../sim/types'
 import { lasting } from './clock'
+import { balanceOf, hzLabel, minutesInBand } from './frequency'
 import { recordLoads, watchedLines, type LoadSegment } from './loadHistory'
 import { describe, lineLabel, partLabel, type Message } from './messages'
 import { hasTimers, loadStatus, nextMark } from './plan'
@@ -23,10 +25,12 @@ const HURRY = 6
 /** Seconds before something happens at which that stops */
 const NOTICE = 3
 /** What ends it at once */
-const STOPS = new Set<SimEvent['type']>(['strike', 'trip', 'blow', 'source-trip', 'short', 'smoke', 'crew-soon', 'crew-out', 'full', 'empty', 'icing', 'frozen'])
+const STOPS = new Set<SimEvent['type']>(['strike', 'trip', 'blow', 'source-trip', 'short', 'smoke', 'crew-soon', 'crew-out', 'link-out', 'strayed', 'full', 'empty', 'icing', 'frozen'])
 
 /** Seconds of coolant from which it is a fault */
 const COOLANT_LOW = 12
+/** Seconds before the frequency leaves its band at which it is one */
+const DRIFT_NOTICE = 5
 
 const roundTime = (seconds: number) => Math.round(seconds * 10) / 10
 
@@ -40,6 +44,10 @@ export function createGame(level: LevelDef) {
   const trips = ref<{ line: string, at: number }[]>([])
   /** What the watched lines are going to carry if the board stays as it is */
   const outlook = ref<LoadSegment[]>([])
+  /** The frequency so far, and where it goes if the board stays as it is, as seconds and Hz */
+  const hzTrack = ref<[number, number][]>([])
+  const hzAhead = ref<[number, number][]>([])
+  const wheel = flywheelOf(level)
   const hurry = ref(false)
   const byTimer = hasTimers(level)
   const watched = watchedLines(level).map(l => l.id)
@@ -57,7 +65,13 @@ export function createGame(level: LevelDef) {
   }
 
   const lookAhead = () => {
-    if (level.clock) outlook.value = forecast(level, JSON.parse(JSON.stringify(state.value)) as typeof state.value, watched)
+    if (!level.clock) return
+    const track: [number, number][] = []
+    outlook.value = forecast(level, JSON.parse(JSON.stringify(state.value)) as typeof state.value, watched, (s) => {
+      const last = track.at(-1)
+      if (wheel && !(last && Math.abs(last[1] - NORMAL_HZ) >= COLLAPSE)) track.push([timeOf(s), s.hz])
+    })
+    hzAhead.value = track
   }
 
   function flush() {
@@ -71,6 +85,7 @@ export function createGame(level: LevelDef) {
       listeners.forEach(run => run(event))
     }
     recordLoads(loads.value, level, state.value)
+    if (wheel && state.value.tick % 5 === 0) hzTrack.value.push([timeOf(state.value), state.value.hz])
     if (changed) lookAhead()
     advance()
   }
@@ -125,6 +140,7 @@ export function createGame(level: LevelDef) {
     log.value = []
     loads.value = []
     trips.value = []
+    hzTrack.value = [[0, state.value.hz]]
     selected.value = undefined
     refusal.value = undefined
     owed = 0
@@ -186,6 +202,10 @@ export function createGame(level: LevelDef) {
       const none = !s.stores[tank.id]!.charge && jackets.some(j => j.cooling > 0)
       list.push({ id: 'coolant', label: 'Coolant', icon: 'i-lucide-thermometer-snowflake', detail: none ? 'used up' : `${lasting(level, left)} left`, lit: none || left < COOLANT_LOW })
     }
+    if (wheel) {
+      const { way } = balanceOf(level, s)
+      list.push({ id: 'hz', label: 'Frequency', icon: 'i-lucide-activity', detail: `${hzLabel(s.hz)}${way === 'level' ? '' : way === 'up' ? ', rising' : ', falling'}`, lit: !inBand(s.hz) || minutesInBand(level, s) < DRIFT_NOTICE * rateOf(level) })
+    }
     const dark = level.nodes.filter(n => n.kind === 'load' && n.battery && !s.loads[n.id]!.supplied).sort((a, b) => s.loads[a.id]!.battery - s.loads[b.id]!.battery)
     list.push({ id: 'battery', label: 'On battery', icon: 'i-lucide-battery-warning', detail: dark.map(n => `${n.label} ${lasting(level, s.loads[n.id]!.battery)}`).join(', '), lit: dark.length > 0 })
     const waiting = level.nodes.flatMap((n) => {
@@ -199,11 +219,11 @@ export function createGame(level: LevelDef) {
     return list
   })
 
-  const powered = computed(() => Object.values(state.value.sources).some(x => x.output > 0))
+  const powered = computed(() => Object.values(state.value.sources).some(x => x.output > 0) || alone(level, state.value))
 
   return {
     level, state, phase, log, selected, refusal, alarms, powered, loads, trips,
-    lesson, stepAt, steps, outlook, hurry,
+    lesson, stepAt, steps, outlook, hurry, hzTrack, hzAhead,
     /** Runs the clock fast until something needs attention */
     skip() {
       hurry.value = !hurry.value

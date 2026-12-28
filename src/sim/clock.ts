@@ -1,4 +1,4 @@
-import type { ClockDef, LevelDef, LoadDef, Profile, SimState } from './types'
+import type { ClockDef, LevelDef, LoadDef, Profile, SimState, SourceDef } from './types'
 
 /** Seconds per step */
 export const DT = 0.1
@@ -22,6 +22,9 @@ export function valueAt(profile: Profile, minute: number): number {
 }
 
 export const within = ([from, to]: readonly [number, number], minute: number) => from <= minute && minute < to
+
+/** Whether a source is out by the plan */
+export const isOut = (source: SourceDef, minute: number) => !!source.out && within(source.out, minute)
 
 /** The job a load is here for right now, as an index; -1 if there is none or it is finished */
 export function jobNow(load: LoadDef, state: SimState, minute: number): number {

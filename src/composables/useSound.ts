@@ -2,6 +2,7 @@ import { onBeforeUnmount, watchEffect } from 'vue'
 import type { Cue } from '../audio/cues'
 import { hum, play } from '../audio/player'
 import { lineRatio } from '../sim/engine'
+import { alone, NORMAL_HZ } from '../sim/frequency'
 import type { Action, LevelDef, SimEvent } from '../sim/types'
 import type { Game } from './useGame'
 
@@ -34,6 +35,10 @@ export const EVENT_CUES: Record<SimEvent['type'], Cue> = {
   'starting': 'motor',
   'full': 'good',
   'empty': 'lost-supply',
+  'link-out': 'lost-supply',
+  'link-back': 'surge',
+  'strayed': 'warning',
+  'steady': 'good',
   'icing': 'frost',
   'frozen': 'freeze',
   'thawed': 'thaw',
@@ -70,7 +75,11 @@ function panOf(id: string) {
 export function useSound(game: Game) {
   const { level, state, phase } = game
   const capacity = level.nodes.reduce((n, s) => n + (s.kind === 'source' ? s.capacity : 0), 0)
-  const output = () => Object.values(state.value.sources).reduce((n, s) => n + s.output, 0)
+  const output = () => {
+    const { sources, feeds } = state.value
+    const own = alone(level, state.value) ? Object.values(feeds).reduce((n, amps) => n + Math.max(0, amps), 0) : 0
+    return Object.values(sources).reduce((n, s) => n + s.output, own)
+  }
   let before = output()
   let heard = 0
   let row = 0
@@ -106,7 +115,7 @@ export function useSound(game: Game) {
     const on = phase.value === 'running' || phase.value === 'paused'
     const quiet = phase.value === 'paused' ? 0.35 : 1
     const worst = Math.max(0, ...level.lines.map(l => lineRatio(level, state.value, l.id)))
-    hum(on ? quiet * before / capacity : 0, on && worst > 1.000001 ? quiet * Math.min(1, 0.35 + worst - 1) : 0)
+    hum(on ? quiet * before / capacity : 0, on && worst > 1.000001 ? quiet * Math.min(1, 0.35 + worst - 1) : 0, state.value.hz / NORMAL_HZ)
   })
 
   onBeforeUnmount(() => {

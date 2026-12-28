@@ -6,12 +6,14 @@ import { deepFreeze } from '../src/levels/deep-freeze'
 import { eveningPeak } from '../src/levels/evening-peak'
 import { firstLight } from '../src/levels/first-light'
 import { firstToTrip } from '../src/levels/first-to-trip'
+import { islandMode } from '../src/levels/island-mode'
 import { looseContact } from '../src/levels/loose-contact'
 import { nightProgram } from '../src/levels/night-program'
 import { saltStorm } from '../src/levels/salt-storm'
 import { shortSupply } from '../src/levels/short-supply'
 import { twoHands } from '../src/levels/two-hands'
 import { wetFeet } from '../src/levels/wet-feet'
+import { at } from '../src/levels/time'
 import { minuteOf } from '../src/sim/clock'
 import { capacityOf } from '../src/sim/cooling'
 import { apply, createState, forecast, grade, leakingBox, looseJoints, objectiveMet, overloaded, step, timeOf, wavesOver } from '../src/sim/engine'
@@ -801,5 +803,86 @@ describe('Salt Storm', () => {
     act(l, s, select('JR', 1))
     wait(l, s, 60)
     expect(s.loss).toMatchObject({ kind: 'flood' })
+  })
+})
+
+describe('Island Mode', () => {
+  const l = islandMode
+  const mode = (node: string, mode: StoreMode): Action => ({ type: 'mode', node, mode })
+  const until = (s: SimState, minute: number) => wait(l, s, () => minuteOf(l, s) >= minute)
+  const plan = (s: SimState, ...moves: [minute: number, ...actions: Action[]][]) => {
+    for (const [minute, ...actions] of moves) {
+      until(s, minute)
+      act(l, s, ...actions)
+    }
+  }
+  const [ferry, ice] = [toggle('S1'), toggle('S2')]
+
+  it('is won with three lamps by following the wind', () => {
+    const s = createState(l)
+    plan(s,
+      [at(22), mode('bank', 'charge')],
+      [at(23), mode('bank', 'supply')],
+      [at(24), mode('bank', 'rest')],
+      [at(24, 30), mode('bank', 'charge')],
+      [at(25), ferry],
+      [at(26), mode('bank', 'supply')],
+      [at(26, 15), mode('bank', 'rest'), ferry, ice],
+      [at(26, 30), mode('bank', 'supply'), ice],
+      [at(27, 45), mode('bank', 'charge'), ice],
+      [at(28, 30), mode('bank', 'rest')],
+      [at(28, 45), mode('bank', 'supply')])
+    until(s, at(30))
+    expect(s.status).toBe('won')
+    expect(s.strayed).toBe(0)
+    expect(grade(l, s).lamps).toBe(3)
+  })
+
+  it('collapses when nobody makes up for the mainland', () => {
+    const s = createState(l)
+    until(s, at(30))
+    expect(s.loss).toEqual({ kind: 'frequency', low: true })
+  })
+
+  it('runs away when the wind has nowhere to go', () => {
+    const s = createState(l)
+    plan(s, [at(22), mode('bank', 'charge')], [at(23), mode('bank', 'supply')], [at(24), mode('bank', 'rest')])
+    until(s, at(30))
+    expect(s.loss).toEqual({ kind: 'frequency', low: false })
+  })
+
+  it('is held at 50 Hz by the mainland, and slows down without it', () => {
+    const s = createState(l)
+    until(s, at(22, 59))
+    expect(s.hz).toBe(50)
+    until(s, at(23, 15))
+    expect(s.hz).toBeLessThan(50)
+    expect(s.led).toBe(false)
+  })
+
+  it('gives up the clean lamp once the frequency has left its band', () => {
+    const s = createState(l)
+    until(s, at(23, 30))
+    expect(s.strayed).toBeGreaterThan(0)
+    expect(grade(l, s).clean).toBe(false)
+  })
+
+  it('forecasts the frequency it then really gets', () => {
+    const s = createState(l)
+    until(s, at(23, 9))
+    const track: [number, number][] = []
+    forecast(l, JSON.parse(JSON.stringify(s)), ['QW'], c => track.push([minuteOf(l, c), c.hz]))
+    until(s, at(23, 30))
+    const ahead = track.find(([minute]) => minute >= minuteOf(l, s))!
+    expect(Math.abs(ahead[1] - s.hz)).toBeLessThan(0.1)
+  })
+
+  it('burns fuel only while the generator runs, and cannot fill it', () => {
+    const s = createState(l)
+    until(s, at(23))
+    act(l, s, mode('diesel', 'supply'))
+    until(s, at(23, 20))
+    expect(s.stores.diesel!.charge).toBeCloseTo(30, 0)
+    expect(apply(l, s, mode('diesel', 'charge')).ok).toBe(false)
   })
 })

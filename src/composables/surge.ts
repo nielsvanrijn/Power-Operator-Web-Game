@@ -34,7 +34,7 @@ export function surgesOf(level: LevelDef, layout: LayoutName, scale: Scale, befo
       return { line: l.id, half, time, node, start: half ? device : node, end: half ? node : device }
     })
   })
-  for (const n of level.nodes) if (n.kind === 'source') reach.set(`node:${n.id}`, 0)
+  for (const n of level.nodes) if (n.kind === 'source' || n.kind === 'flywheel') reach.set(`node:${n.id}`, 0)
   for (const h of halves) {
     if (!before[h.line]?.[h.half]) continue
     reach.set(h.start, 0)

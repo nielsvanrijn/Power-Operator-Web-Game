@@ -3,6 +3,7 @@ import { useElementSize, usePreferredReducedMotion, useTransition } from '@vueus
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 import { toneColor } from '../composables/parts'
 import { timeOfDay } from '../composables/clock'
+import { backAt } from '../composables/frequency'
 import { loadStatus } from '../composables/plan'
 import { useGame } from '../composables/useGame'
 import { demandOf, minuteOf } from '../sim/clock'
@@ -19,17 +20,17 @@ const NAMES = 158
 const TAIL = 36
 
 const feeds = computed(() => traceFeeds(level, state.value).nodes)
-const isCustomer = (n: NodeDef) => n.kind === 'load' || n.kind === 'store' || n.kind === 'chiller'
+const isCustomer = (n: NodeDef) => n.kind === 'load' || (n.kind === 'store' && !n.fuel) || n.kind === 'chiller' || n.kind === 'flywheel'
 const customers = level.nodes.filter(isCustomer)
-const origins = level.nodes.filter(n => n.kind === 'source' || n.kind === 'renewable' || n.kind === 'store')
+const origins = level.nodes.filter(n => n.kind === 'source' || n.kind === 'renewable' || n.kind === 'store' || n.kind === 'flywheel')
 const mixed = origins.length > 1
 /** Wide enough apart to leave room for the names of the origins on the other side */
 const LANE = Math.max(27, mixed ? (origins.length * 36 - TOP * 2) / Math.max(1, customers.length - 1) : 0)
 const items = computed(() => customers.flatMap((n) => {
   const color = toneColor(feeds.value.get(n.id))
-  if (n.kind === 'store' || n.kind === 'chiller') {
+  if (n.kind === 'store' || n.kind === 'chiller' || n.kind === 'flywheel') {
     const amps = Math.max(0, -state.value.feeds[n.id]!)
-    return [{ id: n.id, label: n.label, icon: n.kind === 'store' ? 'i-lucide-battery-charging' : 'i-lucide-thermometer-snowflake', demand: amps, on: amps > 0, wanted: false, met: false, color }]
+    return [{ id: n.id, label: n.label, icon: { store: 'i-lucide-battery-charging', chiller: 'i-lucide-thermometer-snowflake', flywheel: 'i-lucide-loader-pinwheel' }[n.kind], demand: amps, on: amps > 0, wanted: false, met: false, color }]
   }
   if (n.kind !== 'load') return []
   const goal = level.objectives.find(o => (o.kind === 'supply' || o.kind === 'jobs') && o.load === n.id)
@@ -44,7 +45,7 @@ const tasks = computed(() => level.objectives.filter(o => o.kind === 'repair' ||
 })))
 
 const output = computed(() => Math.round([...Object.values(state.value.sources).map(s => s.output), ...Object.values(state.value.feeds)].reduce((n, amps) => n + Math.max(0, amps), 0)))
-const capacity = computed(() => level.nodes.reduce((n, s) => n + (s.kind === 'source' ? s.capacity : Math.max(0, state.value.feeds[s.id] ?? 0)), 0))
+const capacity = computed(() => level.nodes.reduce((n, s) => n + (s.kind === 'source' ? (backAt(level, state.value, s) ? 0 : s.capacity) : Math.max(0, state.value.feeds[s.id] ?? 0)), 0))
 const met = computed(() => level.objectives.filter(o => objectiveMet(level, state.value, o)).length)
 const steady = computed(() => inOrder(level, state.value))
 // The load is fine again, but a hot cable still holds up the sign-off
@@ -113,7 +114,7 @@ const spread = computed(() => {
       from += w
     })
     y += heights[o]! + free
-    const icon = n.kind === 'store' ? 'i-lucide-battery-medium' : n.kind === 'renewable' ? n.icon : (n.kind === 'source' && n.icon) || 'i-lucide-utility-pole'
+    const icon = n.kind === 'flywheel' ? 'i-lucide-loader-pinwheel' : n.kind === 'store' ? n.fuel ? 'i-lucide-fuel' : 'i-lucide-battery-medium' : n.kind === 'renewable' ? n.icon : (n.kind === 'source' && n.icon) || 'i-lucide-utility-pole'
     return { id: n.id, label: n.label, icon, y: mid, amps: Math.round(total), color: originColor(n) }
   })
   return { heads, bands }

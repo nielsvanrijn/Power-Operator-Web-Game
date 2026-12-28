@@ -5,6 +5,7 @@ import { deepFreeze } from './deep-freeze'
 import { eveningPeak } from './evening-peak'
 import { firstLight } from './first-light'
 import { firstToTrip } from './first-to-trip'
+import { islandMode } from './island-mode'
 import { looseContact } from './loose-contact'
 import { nightProgram } from './night-program'
 import { saltStorm } from './salt-storm'
@@ -12,6 +13,7 @@ import { shortSupply } from './short-supply'
 import { arcs } from './training/arcs'
 import { cooling } from './training/cooling'
 import { dayPlan } from './training/day-plan'
+import { flywheel } from './training/flywheel'
 import { fuseOrder } from './training/fuse-order'
 import { fuses } from './training/fuses'
 import { junctions } from './training/junctions'
@@ -25,8 +27,8 @@ import { timers } from './training/timers'
 import { twoHands } from './two-hands'
 import { wetFeet } from './wet-feet'
 
-export const TRAINING = [powerOn, junctions, overload, fuses, leaks, dayPlan, storage, motors, timers, fuseOrder, cooling, arcs, oneHose]
-export const SHIFTS = [firstLight, shortSupply, wetFeet, twoHands, byTheClock, eveningPeak, coldStart, nightProgram, firstToTrip, deepFreeze, looseContact, saltStorm]
+export const TRAINING = [powerOn, junctions, overload, fuses, leaks, dayPlan, storage, motors, timers, fuseOrder, cooling, arcs, oneHose, flywheel]
+export const SHIFTS = [firstLight, shortSupply, wetFeet, twoHands, byTheClock, eveningPeak, coldStart, nightProgram, firstToTrip, deepFreeze, looseContact, saltStorm, islandMode]
 /** In the order they are meant to be played */
 export const LEVELS: LevelDef[] = [...TRAINING, ...SHIFTS]
 

@@ -15,7 +15,7 @@ const { level, state, phase, act, select } = useGame()
 /** Minutes a timer moves at a time */
 const SNAP = 15
 const clockDef = level.clock!
-const many = !level.storm && level.nodes.filter(n => 'jobs' in n || 'profile' in n || 'during' in n).length > 4
+const many = !level.storm && level.nodes.filter(n => 'jobs' in n || 'profile' in n || 'during' in n || 'out' in n).length > 4
 const LANE = many ? 23 : 27
 
 const at = (minute: number) => props.x(secondsAt(level, minute))
@@ -65,6 +65,7 @@ function visit(id: string, label: string, icon: string, text: string, busy: stri
 
 const lanes = computed<Lane[]>(() => [...level.storm?.during ? [visit('storm', 'Storm', 'i-lucide-cloud-lightning', 'Branches may fall', 'here now', level.storm.during)] : [], ...level.nodes.flatMap((n): Lane[] => {
   if (n.kind === 'earth' && n.during) return [visit(n.id, n.label, 'i-lucide-hard-hat', 'Keep dead', 'at work', n.during)]
+  if (n.kind === 'source' && n.out) return [visit(n.id, n.label, n.icon ?? 'i-lucide-utility-pole', 'Cable out', 'out', n.out)]
   if (n.kind === 'renewable') return [{ id: n.id, label: n.label, icon: n.icon, color: 'var(--pw-teal)', bars: [], steps: stepsOf(n.profile) }]
   if (n.kind !== 'load') return []
   if (n.profile) return [{ id: n.id, label: n.label, icon: n.icon, color: colorOf(n.id), bars: [], steps: stepsOf(n.profile) }]

@@ -8,7 +8,9 @@ import { useGame } from '../composables/useGame'
 import { limitOf, lineRatio, timeOf } from '../sim/engine'
 import { secondsAt } from '../sim/clock'
 import { traceFeeds } from '../sim/feed'
+import { flywheelOf } from '../sim/frequency'
 import DayPlan from './DayPlan.vue'
+import FrequencyLane from './FrequencyLane.vue'
 
 const { level, state, loads, trips, outlook } = useGame()
 
@@ -101,6 +103,7 @@ const marks = computed(() => trips.value.map(t => ({ ...t, row: lines.findIndex(
       <span class="text-xs text-muted">{{ level.clock ? `and what each breaker${level.fuseStock ? ' and fuse' : ''} will carry if the board stays as it is` : 'against the limit of each cable and its protection' }}</span>
     </header>
     <DayPlan v-if="level.clock" :width="width" :x="x" />
+    <FrequencyLane v-if="flywheelOf(level)" :width="width" :x="x" />
     <div class="timeline grid">
       <ul class="pr-3">
         <li v-for="r in rows" :key="r.id" class="flex items-center gap-2 text-xs whitespace-nowrap tabular-nums" :style="{ height: `${rowHeight}px` }">

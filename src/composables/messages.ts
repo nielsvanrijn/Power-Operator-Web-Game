@@ -84,6 +84,14 @@ export function describe(level: LevelDef, state: SimState, event: SimEvent): Mes
       return { severity: 'good', text: `${nodeLabel(level, event.node)} is full` }
     case 'empty':
       return { severity: 'warning', text: `${nodeLabel(level, event.node)} is empty` }
+    case 'link-out':
+      return { severity: 'warning', text: `${nodeLabel(level, event.node)} is out, the grid runs on its own` }
+    case 'link-back':
+      return { severity: 'good', text: `${nodeLabel(level, event.node)} is back` }
+    case 'strayed':
+      return { severity: 'alarm', text: state.hz < 50 ? 'Frequency below 49 Hz, more is used than made' : 'Frequency above 51 Hz, more is made than used' }
+    case 'steady':
+      return { severity: 'good', text: 'Frequency back between 49 and 51 Hz' }
     case 'icing':
       return { severity: 'warning', text: `Ice is creeping to ${partLabel(level, event.part)}` }
     case 'frozen':
@@ -133,6 +141,18 @@ export function explainLoss(level: LevelDef, loss: LossReason): { title: string,
           ? 'A trip stops everything behind it. Move the bars until nothing in the load below them is hatched.'
           : 'In the plan, a bar is the time someone is here. They can wait a little, but only as long as the job still fits.',
       }
+    case 'frequency':
+      return loss.low
+        ? {
+            title: 'The frequency collapsed',
+            cause: 'More was used than made, until the flywheel had slowed to 48 Hz and everything shut itself down.',
+            tip: 'Look in the plan for the next drop in wind. Have the battery supplying by then, and switch off what can wait.',
+          }
+        : {
+            title: 'The frequency ran away',
+            cause: 'More was made than used, until the flywheel had reached 52 Hz and everything shut itself down.',
+            tip: 'Give a surplus somewhere to go: charge the battery, or switch on work that has to be done anyway. As a last resort, cut off the wind.',
+          }
     case 'clamps':
       return {
         title: 'Out of clamps',

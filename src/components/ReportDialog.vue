@@ -5,8 +5,8 @@ import { explainLoss } from '../composables/messages'
 import { useGame } from '../composables/useGame'
 import Fireworks from '../effects/fireworks/Fireworks.vue'
 import { numberOf } from '../levels'
-import { chillerOf } from '../sim/cooling'
-import { grade, timeOf } from '../sim/engine'
+import { grade, tankOf, timeOf } from '../sim/engine'
+import { flywheelOf } from '../sim/frequency'
 import type { LevelDef } from '../sim/types'
 import DeskDialog from './DeskDialog.vue'
 
@@ -25,14 +25,20 @@ const onward = computed(() => props.next?.training ? 'Next training' : level.tra
 /** What the third lamp is for */
 const third = computed(() => {
   const { waiting, ready, spare } = level.clock ?? {}
-  if (spare !== undefined) return { text: `At least ${spare} l of coolant left`, detail: `${Math.floor(state.value.stores[chillerOf(level)!.id]!.charge)} l` }
+  if (spare !== undefined) {
+    const tank = tankOf(level)!
+    const { charge } = state.value.stores[tank.id]!
+    const share = (amount: number) => `${Math.floor(amount / tank.capacity * 100)} %`
+    return tank.kind === 'chiller' ? { text: `At least ${spare} l of coolant left`, detail: `${Math.floor(charge)} l` } : { text: `At least ${share(spare)} of the fuel left`, detail: share(charge) }
+  }
   if (waiting !== undefined) return { text: `Customers waited ${minutesLabel(waiting)} at most`, detail: minutesLabel(state.value.waited) }
   if (ready !== undefined) return { text: `Every job done by ${timeOfDay(ready)}`, detail: timeOfDay(state.value.readyAt!) }
   return { text: `Within ${clock(level.par)}`, detail: clock(time) }
 })
 /** What clean work asks for, and how it went */
 const clean = computed(() => {
-  const { trips, wasted } = state.value
+  const { trips, wasted, strayed } = state.value
+  if (flywheelOf(level)) return { text: 'No trips, always between 49 and 51 Hz', detail: strayed ? `${minutesLabel(Math.ceil(strayed))} outside` : count(trips) }
   return {
     text: level.loose ? 'No trips, no clamp wasted' : level.allowedTrips ? `No more than ${count(level.allowedTrips)}` : 'No trips or blown fuses',
     detail: wasted ? `${count(trips)}, ${wasted} wasted` : count(trips),

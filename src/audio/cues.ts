@@ -230,6 +230,7 @@ export function createHum(ctx: BaseAudioContext, out: AudioNode) {
   body.connect(out)
   edge.connect(out)
 
+  const tuned: OscillatorNode[] = []
   const run = (type: OscillatorType, freq: number, gain: number, into: AudioNode) => {
     const osc = ctx.createOscillator()
     const g = ctx.createGain()
@@ -238,6 +239,7 @@ export function createHum(ctx: BaseAudioContext, out: AudioNode) {
     g.gain.value = gain
     osc.connect(g).connect(into)
     osc.start()
+    tuned.push(osc)
   }
   run('sine', 100, 0.6, body)
   run('sine', 100.35, 0.3, body)
@@ -253,8 +255,9 @@ export function createHum(ctx: BaseAudioContext, out: AudioNode) {
   run('sawtooth', 100, 0.9, rough)
   run('sawtooth', 108, 0.5, rough)
 
-  /** Both 0–1 */
-  return (load: number, strain: number) => {
+  /** Load and strain are 0–1; the pitch follows the frequency, four times as far so it can be heard */
+  return (load: number, strain: number, speed = 1) => {
+    for (const osc of tuned) osc.detune.setTargetAtTime(4800 * Math.log2(speed), ctx.currentTime, 0.1)
     body.gain.setTargetAtTime(load ? 0.018 + 0.05 * Math.min(1, load) : 0, ctx.currentTime, 0.12)
     edge.gain.setTargetAtTime(0.07 * Math.min(1, strain), ctx.currentTime, 0.15)
   }

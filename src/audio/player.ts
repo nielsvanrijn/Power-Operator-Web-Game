@@ -4,7 +4,7 @@ import { createHum, CUES, type Cue, type CueOptions } from './cues'
 
 interface Desk { born: number, ctx: AudioContext, master: GainNode, hum: ReturnType<typeof createHum> }
 let desk: Desk | undefined
-let wanted: [load: number, strain: number] = [0, 0]
+let wanted: [load: number, strain: number, speed: number] = [0, 0, 1]
 const last = new Map<string, number>()
 
 const VOLUME = 0.8
@@ -50,9 +50,10 @@ export function play(cue: Cue, { force = 1, step = 0, pan = 0, delay = 0 }: Play
   setTimeout(() => place.disconnect(), (delay + 4) * 1000)
 }
 
-export function hum(load: number, strain: number) {
-  wanted = [load, strain]
-  desk?.hum(load, strain)
+/** `speed` is the frequency against its normal value */
+export function hum(load: number, strain: number, speed = 1) {
+  wanted = [load, strain, speed]
+  desk?.hum(...wanted)
 }
 
 watch(() => progress.sound, (on) => {

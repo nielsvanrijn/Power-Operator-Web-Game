@@ -4,7 +4,7 @@ import { useGame } from '../composables/useGame'
 
 const { alarms } = useGame()
 
-const TONES: Record<string, string> = { trip: 'bad', arc: 'bad', fuse: 'bad', overload: 'warn', large: 'warn', water: 'water', battery: 'warn', waiting: 'warn', ice: 'water', coolant: 'warn' }
+const TONES: Record<string, string> = { trip: 'bad', arc: 'bad', fuse: 'bad', overload: 'warn', large: 'warn', water: 'water', battery: 'warn', waiting: 'warn', ice: 'water', coolant: 'warn', hz: 'warn' }
 const lit = computed(() => alarms.value.filter(a => a.lit))
 </script>
 

@@ -11,17 +11,20 @@ export interface Feeds {
 export function traceFeeds(level: LevelDef, state?: SimState): Feeds {
   const carries = (l: LineDef) => !state || conducts(level, state, l.id)
   const nodes = new Map<NodeId, Tone | undefined>()
-  const queue = level.nodes.filter(n => n.kind === 'source' && !state?.sources[n.id]!.tripped).map(n => n.id)
-  queue.forEach(id => nodes.set(id, undefined))
-  for (const id of queue) {
-    for (const l of level.lines) {
-      if ((l.from !== id && l.to !== id) || !carries(l)) continue
-      const other = l.from === id ? l.to : l.from
-      if (nodes.has(other)) continue
-      nodes.set(other, l.tone ?? nodes.get(id))
-      queue.push(other)
+  const walk = (queue: NodeId[]) => {
+    queue.forEach(id => nodes.set(id, undefined))
+    for (const id of queue) {
+      for (const l of level.lines) {
+        if ((l.from !== id && l.to !== id) || !carries(l)) continue
+        const other = l.from === id ? l.to : l.from
+        if (nodes.has(other)) continue
+        nodes.set(other, l.tone ?? nodes.get(id))
+        queue.push(other)
+      }
     }
   }
+  walk(level.nodes.filter(n => n.kind === 'source' && !state?.sources[n.id]!.tripped).map(n => n.id))
+  for (const n of level.nodes) if (n.kind === 'flywheel' && !nodes.has(n.id)) walk([n.id])
   const lines = Object.fromEntries(level.lines.map((l) => {
     const end = (node: NodeId) => l.tone ?? (!state || joined(level, state, l.id, node) ? nodes.get(node) : undefined)
     if (state && !carries(l)) {

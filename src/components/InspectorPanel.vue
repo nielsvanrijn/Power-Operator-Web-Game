@@ -2,6 +2,7 @@
 import { computed, nextTick, useTemplateRef } from 'vue'
 import { lasting, minutesLabel, timeOfDay } from '../composables/clock'
 import { partLabel } from '../composables/messages'
+import { backAt, balanceOf, hzLabel } from '../composables/frequency'
 import { useGame } from '../composables/useGame'
 import HoldButton from '../effects/hold-button/HoldButton.vue'
 import { demandOf, minuteOf } from '../sim/clock'
@@ -52,7 +53,8 @@ const movable = computed(() => state.value.tick === 0 || device.value!.from! > m
 const MODES: { mode: StoreMode, label: string }[] = [{ mode: 'charge', label: 'Charge' }, { mode: 'supply', label: 'Supply' }, { mode: 'rest', label: 'Rest' }]
 
 const SETTINGS: Cooling[] = [0, 1, 2]
-const modes = computed(() => node.value?.kind === 'chiller' ? [{ mode: 'charge' as const, label: 'Make coolant' }, { mode: 'rest' as const, label: 'Rest' }] : MODES)
+const modes = computed(() => node.value?.kind === 'chiller' ? [{ mode: 'charge' as const, label: 'Make coolant' }, { mode: 'rest' as const, label: 'Rest' }]
+  : node.value?.kind === 'store' && node.value.fuel ? [{ mode: 'supply' as const, label: 'Run' }, { mode: 'rest' as const, label: 'Stop' }] : MODES)
 const lasts = computed(() => {
   const seconds = coolantLasts(level, state.value)
   return seconds === Infinity ? '' : ` At this rate it lasts ${lasting(level, seconds)}.`
@@ -75,7 +77,8 @@ const text = computed(() => {
   const n = node.value
   if (n) {
     switch (n.kind) {
-      case 'source': return `Delivers up to ${n.capacity} A. Now ${Math.round(s.sources[n.id]!.output)} A.`
+      case 'source': if (backAt(level, s, n)) return `Out of service. It is back at ${backAt(level, s, n)}.`
+        return `Delivers up to ${n.capacity} A. Now ${Math.round(s.sources[n.id]!.output)} A.`
       case 'bus': return 'Joins every cable connected to it.'
       case 'load': return aboutLoad(n)
       case 'joint': {
@@ -87,9 +90,11 @@ const text = computed(() => {
       case 'renewable': return `Feeds in whatever the weather gives, as long as the grid is live. Now ${Math.round(s.feeds[n.id]!)} A.`
       case 'store': {
         const { charge } = s.stores[n.id]!
+        if (n.fuel) return `Gives ${n.supply} A while it runs. The tank has fuel for ${minutesLabel(charge / n.supply * 60)}.`
         return `Holds ${charge.toFixed(charge < 10 ? 1 : 0)} of ${n.capacity} Ah. Charging takes ${n.charging} A, supplying gives ${n.supply} A.`
       }
       case 'chiller': return `Holds ${Math.floor(s.stores[n.id]!.charge)} of ${n.capacity} l of coolant.${lasts.value} Making more takes ${n.charging} A, and stops once the tank is full.`
+      case 'flywheel': return `Its speed is the frequency of the grid, now ${hzLabel(s.hz)}. ${{ up: `It takes up ${balanceOf(level, s).text.replace(' over', '')} that nobody uses, and speeds up.`, down: `It gives the ${balanceOf(level, s).text.replace(' short', '')} that is missing, and slows down.`, level: balanceOf(level, s).text === 'In balance' ? 'As much is made as is used, so it keeps its speed.' : 'The mainland keeps it at 50 Hz.' }[balanceOf(level, s).way]} At 48 or 52 Hz everything shuts down.`
       case 'earth': return n.during ? `A crew works on this cable from ${timeOfDay(n.during[0])} to ${timeOfDay(n.during[1])}. Power from either side is then a dead short.` : 'A crew is working here and the cable is tied to earth. Sending power here is a dead short.'
       case 'selector': return 'Joins the common cable to one of the others.'
       case 'box': return box.value!.live ? 'Live. Open the switches on both sides before you lift the lid.' : box.value!.inspected ? box.value!.leaking ? 'Water is getting in here.' : box.value!.repaired ? 'Repaired and closed. It can go back into service.' : 'Dry inside, nothing wrong.' : 'Dead. You can lift the lid and look inside.'

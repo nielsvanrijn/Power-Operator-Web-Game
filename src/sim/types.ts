@@ -12,7 +12,13 @@ interface NodeBase {
   at: PerLayout<Point>
 }
 
-export interface SourceDef extends NodeBase { kind: 'source', icon?: string, capacity: number }
+export interface SourceDef extends NodeBase {
+  kind: 'source'
+  icon?: string
+  capacity: number
+  /** Gives nothing in these hours, as the plan says */
+  out?: Span
+}
 /** Joins everything connected to it */
 export interface BusDef extends NodeBase { kind: 'bus' }
 /** Joins `common` to one of `ports` */
@@ -54,6 +60,15 @@ export interface StoreDef extends NodeBase {
   charging: number
   /** Amps it feeds in */
   supply: number
+  /** A generator with a tank: it can only supply or rest */
+  fuel?: boolean
+}
+
+/** Holds a grid without a source together: it gives what is missing and takes what is left over, and its speed is the frequency */
+export interface FlywheelDef extends NodeBase {
+  kind: 'flywheel'
+  /** Ampere-minutes that change the frequency by 1 Hz */
+  inertia: number
 }
 
 /** A cold store with a tank of coolant for every jacket on the board */
@@ -68,7 +83,7 @@ export interface ChillerDef extends NodeBase {
   makes: number
 }
 
-export type NodeDef = SourceDef | BusDef | SelectorDef | LoadDef | BoxDef | JointDef | EarthDef | RenewableDef | StoreDef | ChillerDef
+export type NodeDef = SourceDef | BusDef | SelectorDef | LoadDef | BoxDef | JointDef | EarthDef | RenewableDef | StoreDef | ChillerDef | FlywheelDef
 
 export type StoreMode = 'rest' | 'charge' | 'supply'
 export type Cooling = 0 | 1 | 2
@@ -125,7 +140,7 @@ export interface ClockDef {
   waiting?: number
   /** Third lamp instead: the time all jobs have to be done by */
   ready?: number
-  /** Third lamp instead: the litres of coolant to have left */
+  /** Third lamp instead: the coolant or fuel to have left */
   spare?: number
 }
 
@@ -192,7 +207,7 @@ export interface Training {
   learned: string[]
 }
 
-export type PanelName = 'details' | 'order' | 'hints' | 'log' | 'load' | 'faults' | 'clock' | 'skip'
+export type PanelName = 'details' | 'order' | 'hints' | 'log' | 'load' | 'frequency' | 'faults' | 'clock' | 'skip'
 
 export interface GuideStep {
   title: string
@@ -220,6 +235,7 @@ export type Goal =
   | { kind: 'cooled', line: LineId, cooling: Cooling }
   | { kind: 'frozen' | 'thawed', part: string }
   | { kind: 'charged', node: NodeId, amount: number }
+  | { kind: 'frequency', above?: number, below?: number }
   /** A job done, or a motor up to speed */
   | { kind: 'served' | 'running', node: NodeId }
   | { kind: 'blown', line: LineId }
@@ -329,6 +345,10 @@ export type SimEvent =
   | { type: 'timer', line: LineId }
   | { type: 'starting', node: NodeId }
   | { type: 'full' | 'empty', node: NodeId }
+  /** A source goes out by the plan, or comes back */
+  | { type: 'link-out' | 'link-back', node: NodeId }
+  /** The frequency leaves its band, or is back in it */
+  | { type: 'strayed' | 'steady', node: NodeId }
   /** Ice starts to grow on a switch or junction, locks it, and lets go again */
   | { type: 'icing' | 'frozen' | 'thawed', part: string }
   | { type: 'won' }
@@ -341,6 +361,8 @@ export type LossReason =
   | { kind: 'fuses' }
   | { kind: 'clamps' }
   | { kind: 'missed', load: NodeId }
+  /** The frequency ran away, down or up */
+  | { kind: 'frequency', low: boolean }
 
 export interface SimState {
   /** Steps taken so far */
@@ -361,7 +383,7 @@ export interface SimState {
   /** Battery banks, and the tank of a cold store */
   stores: Record<NodeId, StoreState>
   jackets: Record<LineId, JacketState>
-  /** Amps renewables and stores feed in; negative while charging */
+  /** Amps renewables, stores and a flywheel feed in; negative while they take */
   feeds: Record<NodeId, number>
   lines: Record<LineId, LineState>
   devices: Record<LineId, DeviceState>
@@ -371,6 +393,11 @@ export interface SimState {
   /** Seconds the grid has been in order */
   stable: number
   trips: number
+  /** Frequency in Hz, and the minutes it was outside its band */
+  hz: number
+  strayed: number
+  /** Whether a source keeps the flywheel at speed */
+  led: boolean
   /** Minutes that customers waited for power, added up */
   waited: number
   /** Minute at which the last job was done */

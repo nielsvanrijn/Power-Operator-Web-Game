@@ -1,5 +1,5 @@
-import { demandOf, minuteOf, valueAt, within } from './clock'
-import type { LevelDef, LineId, NodeId, SimState } from './types'
+import { demandOf, isOut, minuteOf, valueAt, within } from './clock'
+import type { LevelDef, LineId, NodeDef, NodeId, SimState } from './types'
 
 /** Driving potential of a short; far above anything loads can cause */
 const FAULT_POTENTIAL = 4000
@@ -10,9 +10,11 @@ const EARTH_ADMITTANCE = 10
 export interface Flows {
   lines: Record<LineId, number>
   sources: Record<NodeId, number>
-  /** What renewables and stores feed in; negative while charging */
+  /** What renewables, stores and a flywheel feed in; negative while they take */
   feeds: Record<NodeId, number>
   live: Set<NodeId>
+  /** Whether a source leads the island of the flywheel */
+  led: boolean
   /** Nodes that are shorted to earth and energised */
   shorted: Set<NodeId>
 }
@@ -57,8 +59,14 @@ export function solve(level: LevelDef, state: SimState): Flows {
   const live = new Set<NodeId>()
   const drawn: Record<NodeId, number> = {}
   const feeds: Record<NodeId, number> = {}
-  for (const source of level.nodes) {
-    if (source.kind !== 'source' || state.sources[source.id]!.tripped || live.has(source.id)) continue
+  const minute = minuteOf(level, state)
+  const gives = (n: NodeDef) => n.kind === 'source' && !state.sources[n.id]!.tripped && !isOut(n, minute)
+  /** Sources, and the flywheel of every island without one: they take up whatever the rest leaves */
+  const slack = new Set<NodeId>()
+  for (const source of [...level.nodes.filter(gives), ...level.nodes.filter(n => n.kind === 'flywheel')]) {
+    if (gives(source)) slack.add(source.id)
+    if (live.has(source.id)) continue
+    slack.add(source.id)
     const island: NodeId[] = []
     const queue = [source.id]
     while (queue.length) {
@@ -68,7 +76,7 @@ export function solve(level: LevelDef, state: SimState): Flows {
       island.push(id)
       queue.push(...neighbours.get(id)!)
     }
-    balance(level, state, island, drawn, feeds)
+    balance(level, state, island, drawn, feeds, source.kind === 'flywheel')
   }
 
   const nodes = level.nodes.filter(n => live.has(n.id))
@@ -86,7 +94,7 @@ export function solve(level: LevelDef, state: SimState): Flows {
     a[j]![i]! -= LINE_ADMITTANCE
   }
   nodes.forEach((n, i) => {
-    if (n.kind === 'source' && !state.sources[n.id]!.tripped) a[i]![i]! += SOURCE_ADMITTANCE
+    if (slack.has(n.id)) a[i]![i]! += SOURCE_ADMITTANCE
     a[i]![size]! += (feeds[n.id] ?? 0) - (drawn[n.id] ?? 0)
     if (shorted.has(n.id)) {
       a[i]![i]! += EARTH_ADMITTANCE
@@ -95,22 +103,24 @@ export function solve(level: LevelDef, state: SimState): Flows {
   })
   const potential = eliminate(a)
   const at = (id: NodeId) => potential[index.get(id)!]!
+  const given = (id: NodeId) => slack.has(id) ? tidy(-SOURCE_ADMITTANCE * at(id)) : 0
+  for (const n of level.nodes) if (n.kind === 'flywheel') feeds[n.id] = given(n.id)
 
   return {
     lines: Object.fromEntries(level.lines.map((l) => {
       const flows = open.includes(l) && live.has(l.from)
       return [l.id, flows ? tidy(LINE_ADMITTANCE * (at(l.from) - at(l.to))) : 0]
     })),
-    sources: Object.fromEntries(level.nodes.filter(n => n.kind === 'source').map(n =>
-      [n.id, live.has(n.id) && !state.sources[n.id]!.tripped ? tidy(-SOURCE_ADMITTANCE * at(n.id)) : 0])),
+    sources: Object.fromEntries(level.nodes.filter(n => n.kind === 'source').map(n => [n.id, given(n.id)])),
     feeds: Object.fromEntries(Object.entries(feeds).map(([id, v]) => [id, tidy(v)])),
     live,
+    led: !level.nodes.some(n => n.kind === 'flywheel' && slack.has(n.id)),
     shorted,
   }
 }
 
-/** What an island draws, and what is fed into it besides its sources, never more than it uses */
-function balance(level: LevelDef, state: SimState, island: NodeId[], drawn: Record<NodeId, number>, feeds: Record<NodeId, number>) {
+/** What an island draws, and what is fed into it besides its sources. Only a flywheel takes more than is used */
+function balance(level: LevelDef, state: SimState, island: NodeId[], drawn: Record<NodeId, number>, feeds: Record<NodeId, number>, wheel: boolean) {
   let demand = 0
   let offered = 0
   for (const n of level.nodes) {
@@ -128,7 +138,7 @@ function balance(level: LevelDef, state: SimState, island: NodeId[], drawn: Reco
       demand += n.charging
     }
   }
-  if (offered <= demand) return
+  if (wheel || offered <= demand) return
   for (const id of island) if (feeds[id]! > 0) feeds[id]! *= demand / offered
 }
 

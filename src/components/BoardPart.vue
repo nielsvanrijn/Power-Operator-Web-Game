@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, useTemplateRef, watch }
 import { minutesLabel, timeOfDay } from '../composables/clock'
 import { loadStatus } from '../composables/plan'
 import { minuteOf } from '../sim/clock'
+import { backAt, balanceOf, hzLabel } from '../composables/frequency'
 import { partLabel } from '../composables/messages'
 import { useGame, useGameEvent } from '../composables/useGame'
 import { leaves } from '../composables/geometry'
@@ -57,7 +58,7 @@ const label = computed(() => {
   }
   const n = props.node!
   switch (n.kind) {
-    case 'source': return `${n.label}, source, ${s.sources[n.id]!.tripped ? 'tripped' : `${Math.round(s.sources[n.id]!.output)} of ${n.capacity} amps`}`
+    case 'source': return `${n.label}, source, ${s.sources[n.id]!.tripped ? 'tripped' : backAt(level, s, n) ? `out until ${backAt(level, s, n)}` : `${Math.round(s.sources[n.id]!.output)} of ${n.capacity} amps`}`
     case 'selector': return `Junction ${n.label}, set to ${n.portLabels[s.selectors[n.id]!]}. ${frozen.value ? 'Frozen' : 'Press to turn'}`
     case 'joint': {
       const j = s.joints[n.id]!
@@ -72,7 +73,8 @@ const label = computed(() => {
     }
     case 'earth': return n.during ? `${n.label}, needs a dead cable from ${timeOfDay(n.during[0])} to ${timeOfDay(n.during[1])}` : `${n.label}, earthed work site, keep it dead`
     case 'renewable': return `${n.label}, gives ${Math.round(s.feeds[n.id]!)} amps`
-    case 'store': return `${n.label}, ${Math.round(s.stores[n.id]!.charge / n.capacity * 100)} percent full, set to ${s.stores[n.id]!.mode}. Press to change`
+    case 'store': return `${n.label}, ${Math.round(s.stores[n.id]!.charge / n.capacity * 100)} percent full, ${n.fuel ? s.stores[n.id]!.mode === 'supply' ? 'running' : 'off' : `set to ${s.stores[n.id]!.mode}`}. Press to change`
+    case 'flywheel': return `${n.label}, ${hzLabel(s.hz)}, ${balanceOf(level, s).text}`
     case 'chiller': return `${n.label}, ${Math.floor(s.stores[n.id]!.charge)} of ${n.capacity} litres of coolant, ${s.stores[n.id]!.mode === 'rest' ? 'resting' : 'making more'}. Press to change`
     default: return `Busbar ${n.label}`
   }
@@ -120,7 +122,7 @@ function press(e: MouseEvent) {
   }
   else if (props.node?.kind === 'store') {
     const { mode } = state.value.stores[props.node.id]!
-    act({ type: 'mode', node: props.node.id, mode: NEXT_MODE[mode] })
+    act({ type: 'mode', node: props.node.id, mode: props.node.fuel ? mode === 'supply' ? 'rest' : 'supply' : NEXT_MODE[mode] })
     if (state.value.feeds[props.node.id]) spark('zap', 0.9, 'var(--pw-lime)')
   }
   else if (props.node?.kind === 'chiller') {
@@ -155,6 +157,10 @@ useGameEvent((e) => {
   // An unopened box keeps its secret; the breaker shows the arc instead
   if (e.type === 'short' && state.value.boxes[e.node]?.inspected !== false)
     sparks.value?.trigger(undefined, { preset: 'trace', color: 'var(--ui-error)', intensity: 1.4 })
+  if (e.type === 'link-out') spark('fizzle', 1.2)
+  if (e.type === 'link-back') spark('burst', 1.2)
+  if (e.type === 'strayed') spark('trace', 1.2, 'var(--ui-warning)')
+  if (e.type === 'steady') spark('trace', 0.7, 'var(--ui-success)')
   if (e.type === 'wave') water.value?.trigger(undefined, { preset: 'splash', intensity: 1.2 })
   if (e.type === 'frozen') frost.value?.trigger(undefined, { preset: 'freeze' })
   if (e.type === 'thawed') frost.value?.trigger(undefined, { preset: 'shatter' })

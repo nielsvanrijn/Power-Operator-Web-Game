@@ -1,8 +1,9 @@
 import { DT, demandOf, jobNow, minuteOf, rateOf, timeOf, valueAt, within } from './clock'
 import { capacityOf, chillerOf, COOLING, coolingOn, isFrozen } from './cooling'
+import { alone, COLLAPSE, flywheelOf, inBand, NORMAL_HZ, spin } from './frequency'
 import { ARC_AFTER, ARCS_FROM, GUARD_TIME, heardBy, loadOf, TEST_TIME } from './joints'
 import { conducts, joined, passes, solve, SHORT_AT, type Flows } from './network'
-import type { Action, ActionResult, ChillerDef, FuseNeed, LevelDef, LineDef, LineId, LoadDef, LossReason, NodeId, Objective, SimState } from './types'
+import type { Action, ActionResult, ChillerDef, FuseNeed, LevelDef, LineDef, LineId, LoadDef, LossReason, NodeId, Objective, SimState, StoreDef } from './types'
 
 export { DT, timeOf }
 
@@ -56,6 +57,9 @@ export function createState(level: LevelDef, seed = 0): SimState {
     struck: [],
     stable: 0,
     trips: 0,
+    hz: NORMAL_HZ,
+    strayed: 0,
+    led: true,
     waited: 0,
     events: [],
   }
@@ -151,9 +155,10 @@ function perform(level: LevelDef, state: SimState, action: Action): ActionResult
     }
     case 'mode': {
       const store = state.stores[action.node]
-      const chiller = level.nodes.find(n => n.id === action.node)?.kind === 'chiller'
+      const node = level.nodes.find(n => n.id === action.node)
       if (!store) return no('This is not a battery bank.')
-      if (chiller && action.mode === 'supply') return no('A cold store gives no power.')
+      if (node?.kind === 'chiller' && action.mode === 'supply') return no('A cold store gives no power.')
+      if (node?.kind === 'store' && node.fuel && action.mode === 'charge') return no('A generator cannot store power.')
       store.mode = action.mode
       return { ok: true }
     }
@@ -275,6 +280,10 @@ function announce(level: LevelDef, state: SimState) {
       if (reached(n.during[0])) state.events.push({ type: 'crew-in', node: n.id })
       if (reached(n.during[1])) state.events.push({ type: 'crew-out', node: n.id })
     }
+    if (n.kind === 'source' && n.out) {
+      if (reached(n.out[0])) state.events.push({ type: 'link-out', node: n.id })
+      if (reached(n.out[1])) state.events.push({ type: 'link-back', node: n.id })
+    }
     const step = 'profile' in n && n.profile?.find(([from]) => reached(from))
     if (step) state.events.push({ type: 'changed', node: n.id, amps: step[1] })
   }
@@ -295,6 +304,7 @@ function runTimers(level: LevelDef, state: SimState) {
 function passTime(level: LevelDef, state: SimState, seconds: number) {
   const now = minuteOf(level, state)
   const minutes = seconds * rateOf(level)
+  balance(level, state, seconds)
   for (const n of level.nodes) {
     if (n.kind === 'store') {
       const store = state.stores[n.id]!
@@ -323,6 +333,19 @@ function passTime(level: LevelDef, state: SimState, seconds: number) {
       lose(state, { kind: 'missed', load: n.id })
     }
   }
+}
+
+/** Without a source the flywheel answers for every shortage and surplus, until its speed is too far off */
+function balance(level: LevelDef, state: SimState, seconds: number) {
+  const wheel = flywheelOf(level)
+  if (!wheel) return
+  const before = inBand(state.hz)
+  const minutes = seconds * rateOf(level)
+  spin(level, state, seconds, minutes)
+  const now = inBand(state.hz)
+  if (!now) state.strayed += minutes
+  if (now !== before) state.events.push({ type: now ? 'steady' : 'strayed', node: wheel.id })
+  if (Math.abs(state.hz - NORMAL_HZ) >= COLLAPSE && alone(level, state)) lose(state, { kind: 'frequency', low: state.hz < NORMAL_HZ })
 }
 
 /** Coolant is made while the cold store has power, and shuts itself off once the tank is full */
@@ -453,9 +476,10 @@ function write(level: LevelDef, state: SimState, flows: Flows) {
     const through = passes(state, l.id)
     line.hot = [from || (through && to), to || (through && from)]
   }
+  state.led = flows.led
   for (const n of level.nodes) {
     if (n.kind === 'source') state.sources[n.id]!.output = flows.sources[n.id]!
-    if (n.kind === 'renewable' || n.kind === 'store' || n.kind === 'chiller') state.feeds[n.id] = flows.feeds[n.id] ?? 0
+    if (n.kind === 'renewable' || n.kind === 'store' || n.kind === 'chiller' || n.kind === 'flywheel') state.feeds[n.id] = flows.feeds[n.id] ?? 0
     if (n.kind === 'load') {
       const load = state.loads[n.id]!
       const supplied = flows.live.has(n.id)
@@ -654,6 +678,7 @@ export function oversized(level: LevelDef, state: SimState, id: LineId): boolean
 export function inOrder(level: LevelDef, state: SimState): boolean {
   return level.objectives.every(o => objectiveMet(level, state, o))
     && !overloaded(level, state)
+    && inBand(state.hz)
     && !level.lines.some(l => oversized(level, state, l.id))
 }
 
@@ -668,14 +693,17 @@ function judge(level: LevelDef, state: SimState) {
   }
 }
 
+/** The tank the third lamp can look at: coolant, or the fuel of a generator */
+export const tankOf = (level: LevelDef) => chillerOf(level) ?? level.nodes.find((n): n is StoreDef => n.kind === 'store' && !!n.fuel)
+
 export interface Grade { lamps: 1 | 2 | 3, clean: boolean, fast: boolean }
 
 export function grade(level: LevelDef, state: SimState): Grade {
-  const clean = state.trips <= level.allowedTrips && !state.wasted
+  const clean = state.trips <= level.allowedTrips && !state.wasted && !state.strayed
   const { waiting, ready, spare } = level.clock ?? {}
   const fast = waiting !== undefined
     ? state.waited <= waiting + 1e-3
-    : spare !== undefined ? state.stores[chillerOf(level)!.id]!.charge >= spare : ready !== undefined ? (state.readyAt ?? Infinity) <= ready : timeOf(state) <= level.par
+    : spare !== undefined ? state.stores[tankOf(level)!.id]!.charge >= spare : ready !== undefined ? (state.readyAt ?? Infinity) <= ready : timeOf(state) <= level.par
   return { lamps: (1 + Number(clean) + Number(fast)) as Grade['lamps'], clean, fast }
 }
 
@@ -693,8 +721,8 @@ export interface LoadSegment {
 /** Steps to look ahead at a time */
 const STRIDE = 5
 
-/** What the watched lines will carry if nobody touches the board. Works on `state` itself, so hand it a copy */
-export function forecast(level: LevelDef, state: SimState, lines: LineId[]): LoadSegment[] {
+/** What the watched lines will carry if nobody touches the board. Works on `state` itself, so hand it a copy; `each` sees it at every stride */
+export function forecast(level: LevelDef, state: SimState, lines: LineId[], each?: (state: SimState) => void): LoadSegment[] {
   if (!level.clock) return []
   const segments: LoadSegment[] = []
   const open = new Map<LineId, LoadSegment>()
@@ -718,6 +746,7 @@ export function forecast(level: LevelDef, state: SimState, lines: LineId[]): Loa
     write(level, state, startMotors(level, state, flows) ? solve(level, state) : flows)
     passTime(level, state, STRIDE * DT)
     note()
+    each?.(state)
   }
   open.forEach(s => (s.end = timeOf(state)))
   return segments

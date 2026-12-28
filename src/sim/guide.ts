@@ -21,6 +21,7 @@ export function reached(goal: Goal, level: LevelDef, state: SimState, selected?:
     case 'thawed': return !isFrozen(level, state, goal.part)
     case 'mode': return state.stores[goal.node]!.mode === goal.mode
     case 'charged': return state.stores[goal.node]!.charge >= goal.amount
+    case 'frequency': return state.hz >= (goal.above ?? 0) && state.hz <= (goal.below ?? Infinity)
     case 'served': {
       const node = level.nodes.find(n => n.id === goal.node)!
       return node.kind === 'load' && node.jobs!.every((j, i) => state.loads[node.id]!.served[i]! >= j.minutes)

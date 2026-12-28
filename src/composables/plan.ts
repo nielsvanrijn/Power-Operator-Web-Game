@@ -20,6 +20,7 @@ export function marksOf(level: LevelDef, state: SimState): Mark[] {
   for (const n of level.nodes) {
     if (n.kind === 'load' && !timerOf(level, n.id)) n.jobs?.forEach(j => marks.push({ minute: j.from, text: `${n.label} arrives` }))
     if (n.kind === 'earth' && n.during) marks.push({ minute: n.during[0], text: `${n.label} starts` }, { minute: n.during[1], text: `${n.label} leaves` })
+    if (n.kind === 'source' && n.out) marks.push({ minute: n.out[0], text: `${n.label} goes out` }, { minute: n.out[1], text: `${n.label} is back` })
     if ('profile' in n) n.profile?.slice(1).forEach(([minute, amps]) => marks.push({ minute, text: `${n.label} goes to ${amps} A` }))
   }
   if (level.storm?.during) marks.push({ minute: level.storm.during[0], text: 'Storm arrives' }, { minute: level.storm.during[1], text: 'Storm is over' })
