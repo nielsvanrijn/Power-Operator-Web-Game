@@ -38,9 +38,9 @@ export const shortSupply: LevelDef = {
     { id: 'bakery', kind: 'load', label: 'Bakery', icon: 'i-lucide-croissant', demand: 15, at: { wide: [11.05, 6.75], tall: [5.05, 12.65] } },
   ],
   lines: [
-    { id: 'main', from: 'intake', to: 'main-bus', capacity: 160, device: { kind: 'breaker', label: 'Main', rating: 125, closed: false }, deviceAt: { wide: 0.56 } },
-    { id: 'feeder-a', from: 'main-bus', to: 'bus-a', capacity: 63, device: { kind: 'fuse', label: 'F1', rating: null }, via: { wide: [[3.3, 1.6]], tall: [[1.2, 2.8]] }, deviceAt: { wide: 0.67, tall: 0.762 }, meterAt: { wide: 0.22, tall: 0.56 } },
-    { id: 'feeder-b', from: 'main-bus', to: 'bus-b', capacity: 80, device: { kind: 'fuse', label: 'F2', rating: null }, via: { wide: [[3.3, 5.8]], tall: [[4.8, 2.8]] }, deviceAt: { wide: 0.67, tall: 0.762 }, meterAt: { wide: 0.22, tall: 0.56 } },
+    { id: 'main', from: 'intake', to: 'main-bus', capacity: 160, device: { kind: 'breaker', label: 'Main', rating: 125, closed: false }, deviceAt: { wide: 0.575 } },
+    { id: 'feeder-a', from: 'main-bus', to: 'bus-a', capacity: 63, tone: 'blue', device: { kind: 'fuse', label: 'F1', rating: null }, via: { wide: [[3.3, 1.6]], tall: [[1.2, 2.8]] }, deviceAt: { wide: 0.67, tall: 0.762 }, meterAt: { wide: 0.22, tall: 0.56 } },
+    { id: 'feeder-b', from: 'main-bus', to: 'bus-b', capacity: 80, tone: 'violet', device: { kind: 'fuse', label: 'F2', rating: null }, via: { wide: [[3.3, 5.8]], tall: [[4.8, 2.8]] }, deviceAt: { wide: 0.67, tall: 0.762 }, meterAt: { wide: 0.22, tall: 0.56 } },
     { id: 'clinic-feed', from: 'bus-a', to: 'clinic', capacity: 40, device: { kind: 'fuse', label: 'F3', rating: null }, via: { wide: [[6.1, 0.65]], tall: [[0.8, 5.2], [0.8, 12.65]] }, deviceAt: { wide: 0.38, tall: 0.744 }, meterAt: { wide: 0.61, tall: 0.852 } },
     { id: 'a-school', from: 'bus-a', to: 'J1', capacity: 63, via: { wide: [[8.9, 1.6]], tall: [[1.2, 8]] } },
     { id: 'b-school', from: 'bus-b', to: 'J1', capacity: 63, via: { wide: [[6.1, 4.3], [6.9, 4.3], [6.9, 2.6]], tall: [[3.3, 5.2], [3.3, 6.8], [2.15, 6.8]] } },

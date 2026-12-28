@@ -38,12 +38,17 @@ export type DeviceDef =
   | { kind: 'breaker', label: string, rating: number, closed: boolean }
   | { kind: 'fuse', label: string, rating: number | null }
 
+/** Colour of a feeder and of everything it supplies */
+export type Tone = 'blue' | 'violet'
+
 export interface LineDef {
   id: LineId
   from: NodeId
   to: NodeId
   capacity: number
   device?: DeviceDef
+  /** Marks this line as a feeder */
+  tone?: Tone
   /** Corners between the two ends */
   via?: Partial<PerLayout<Point[]>>
   /** Where along the path the device sits, 0–1 */

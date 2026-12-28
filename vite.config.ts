@@ -10,7 +10,7 @@ export default defineConfig({
       colorMode: false,
       autoImport: false,
       theme: { colors: ['primary', 'secondary', 'info', 'success', 'warning', 'error'] },
-      ui: { colors: { primary: 'amber', error: 'red', neutral: 'stone' } },
+      ui: { colors: { primary: 'blue', error: 'red', neutral: 'zinc' } },
       icon: {
         mode: 'svg',
         clientBundle: { scan: { globInclude: ['src/**/*.{vue,ts}'] } },

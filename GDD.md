@@ -2,7 +2,7 @@
 
 *Working title. A browser game played entirely through a control-room panel.*
 
-You run the night desk of a small coastal grid. The panel in front of you is the whole game: a mosaic mimic board with cables, junctions, breakers, fuses and meters. Read it, plan a route, throw the switches, and deal with whatever goes wrong.
+You run the night desk of a small coastal grid. The panel in front of you is the whole game: a board with cables, junctions, breakers, fuses and meters. Read it, plan a route, throw the switches, and deal with whatever goes wrong.
 
 ## Core loop
 
@@ -29,10 +29,10 @@ The simulation runs in fixed steps of 0.1 s, uses no random numbers and no wall-
 | Component | You can | It tells you |
 | --- | --- | --- |
 | Source | – | output against capacity, tripped or not |
-| Junction | turn it | which cable is connected, painted on the knob |
+| Junction | turn it | which cable is connected, drawn as a solid line on the knob |
 | Breaker | open, close, reset | load against rating, off / on / tripped |
 | Fuse holder | pull or seat a fuse from stock | rating, load, intact / blown / empty |
-| Switch | open, close | open or closed blade, no protection |
+| Switch | open, close | open or closed contact, no protection |
 | Junction box | inspect, repair | insulation, water level, live or dead |
 | Load | – | demand, supplied or not, backup battery left |
 | Earthed site | keep it dead | crew at work: energising it is a dead short |
@@ -50,6 +50,8 @@ The simulation runs in fixed steps of 0.1 s, uses no random numbers and no wall-
 | Effect | Meaning |
 | --- | --- |
 | Electric arcs | contacts closing, trips, shorts, a blown fuse |
+| Current running round a load | this load just got power |
+| Crackling at the terminals | this device or its cable is above its limit |
 | Smoke | a cable is above its capacity; first warning |
 | Fire | that cable is about to burn through |
 | Water | this junction box is leaking |
@@ -59,7 +61,14 @@ Every effect repeats something the board also says in text, shape and icon. Fros
 
 ## Look
 
-A well-kept old control room: patinated metal panels, dark steel modules with brass rims, bakelite levers, ceramic fuses and glass lamps with the site's symbol in them. Materials give depth; only live parts and alarms are bright, so the state of the grid stands out from the metal.
+A quiet, modern control room in the style of the agent components from `ui-vue`: dark cards with thin edges, small type and rounded cable runs. Colour is reserved for electricity and trouble.
+
+- **Board** (after Agent Board, Agent Consensus and Agent Loop): cards joined by cables that meet them in a port. Each feeder has its own colour, which everything behind it takes over, so a rerouted load visibly changes hands. A wider glow and faster pulses mean more current; hollow ports are dead.
+- **Work order** (after Model Router): the total load fans out to the customers, and a branch lights up once it has power.
+- **Load** (after Agent Timing): what each breaker and fuse carried during the shift, with its limit as a dotted line, overload hatched and trips crossed.
+- **Faults** (after Taint Flow): one pill per kind of trouble, a shield on whatever opened, and a red dashed edge around earthed sites.
+
+The sources and their licence are in [THIRD-PARTY.md](THIRD-PARTY.md).
 
 ## Interface principles
 

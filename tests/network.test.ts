@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { recordLoads, type LoadSegment } from '../src/composables/loadHistory'
 import { apply, coversNeeds, createState, step, timeOf } from '../src/sim/engine'
+import { traceFeeds } from '../src/sim/feed'
 import { solve } from '../src/sim/network'
 import type { DeviceDef, LevelDef, LineDef, NodeDef, SimEvent, SimState } from '../src/sim/types'
 
@@ -199,5 +201,60 @@ describe('batteries and fuses', () => {
     expect(coversNeeds([63, 80], needs)).toBe(true)
     expect(coversNeeds([63, 63], needs)).toBe(true)
     expect(coversNeeds([80, 100], needs)).toBe(false)
+  })
+})
+
+describe('feeds', () => {
+  const fed: LevelDef = level(
+    [source('g'), bus('m'), bus('a'), bus('b'), load('x', 30), load('y', 10)],
+    [line('main', 'g', 'm'), { ...line('fa', 'm', 'a', 1000, breaker(500)), tone: 'blue' }, { ...line('fb', 'm', 'b'), tone: 'violet' }, line('ax', 'a', 'x'), line('by', 'b', 'y')],
+  )
+
+  it('hands the colour of a feeder on to everything behind it', () => {
+    const { lines, nodes } = traceFeeds(fed, createState(fed))
+    expect(lines.main).toEqual([undefined, undefined])
+    expect(lines.ax).toEqual(['blue', 'blue'])
+    expect(nodes.get('y')).toBe('violet')
+  })
+
+  it('stops at an open device', () => {
+    const s = createState(fed)
+    apply(fed, s, { type: 'toggle', line: 'fa' })
+    const { lines, nodes } = traceFeeds(fed, s)
+    expect(lines.fa).toEqual(['blue', 'blue'])
+    expect(nodes.has('x')).toBe(false)
+    expect(lines.ax).toEqual([undefined, undefined])
+  })
+
+  it('colours a cable up to a junction that points elsewhere', () => {
+    const l: LevelDef = level(
+      [source('g'), { id: 'j', kind: 'selector', label: 'J', common: 'out', ports: ['p', 'q'], portLabels: ['P', 'Q'], initial: 0, at }, load('x', 10)],
+      [{ ...line('p', 'g', 'j'), tone: 'blue' }, { ...line('q', 'g', 'j'), tone: 'violet' }, line('out', 'j', 'x')],
+    )
+    const { lines, nodes } = traceFeeds(l, createState(l))
+    expect(lines.q).toEqual(['violet', 'violet'])
+    expect(nodes.get('x')).toBe('blue')
+  })
+
+  it('works without a state, for the previews', () => {
+    expect(traceFeeds(fed).lines.ax).toEqual(['blue', 'blue'])
+  })
+})
+
+describe('load history', () => {
+  it('starts a new stretch only when the load changes', () => {
+    const l = level([source('g'), load('x', 30)], [line('m', 'g', 'x', 1000, breaker(40))])
+    const s = createState(l)
+    const history: LoadSegment[] = []
+    recordLoads(history, l, s)
+    apply(l, s, { type: 'toggle', line: 'm' })
+    apply(l, s, { type: 'toggle', line: 'm' })
+    recordLoads(history, l, s)
+    run(l, s, 2)
+    recordLoads(history, l, s)
+    expect(history).toEqual([{ line: 'm', amps: 30, ratio: 0.75, start: 0 }])
+    apply(l, s, { type: 'toggle', line: 'm' })
+    recordLoads(history, l, s)
+    expect(history).toEqual([{ line: 'm', amps: 30, ratio: 0.75, start: 0, end: 2 }])
   })
 })

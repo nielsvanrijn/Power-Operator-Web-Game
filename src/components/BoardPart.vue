@@ -1,26 +1,23 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
 import { useGame, useGameEvent } from '../composables/useGame'
 import ElectricSparks from '../effects/electric-sparks/ElectricSparks.vue'
 import WaterSplash from '../effects/water-splash/WaterSplash.vue'
-import { oversized } from '../sim/engine'
+import { lineRatio, oversized } from '../sim/engine'
 import type { LayoutName, LineDef, NodeDef } from '../sim/types'
-import BladeSwitch from './BladeSwitch.vue'
-import BreakerSwitch from './BreakerSwitch.vue'
-import FuseHolder from './FuseHolder.vue'
-import NodePlate from './NodePlate.vue'
+import DeviceChip from './DeviceChip.vue'
+import NodeCard from './NodeCard.vue'
 
-const props = defineProps<{ node?: NodeDef, line?: LineDef, layout: LayoutName, vertical?: boolean }>()
+const props = defineProps<{ node?: NodeDef, line?: LineDef, layout: LayoutName, color: string }>()
 const emit = defineEmits<{ inspect: [] }>()
 
-const { level, state, selected, act, select } = useGame()
+const { level, state, phase, selected, act, select } = useGame()
 const sparks = useTemplateRef<InstanceType<typeof ElectricSparks>>('sparks')
 const water = useTemplateRef<InstanceType<typeof WaterSplash>>('water')
 
 const id = computed(() => (props.node ?? props.line)!.id)
 const kind = computed(() => props.node ? 'node' as const : 'line' as const)
 const device = computed(() => props.line && state.value.devices[props.line.id])
-const breaker = computed(() => props.line?.device?.kind === 'breaker' ? props.line.device : undefined)
 const flow = computed(() => props.line ? Math.abs(state.value.lines[props.line.id]!.flow) : 0)
 const isSelected = computed(() => selected.value?.kind === kind.value && selected.value.id === id.value)
 
@@ -69,6 +66,10 @@ function press(e: MouseEvent) {
 useGameEvent((e) => {
   const mine = ('line' in e && e.line === props.line?.id) || ('node' in e && e.node === props.node?.id)
   if (!mine) return
+  // Power arriving runs round the edge of the card in the feeder's colour, which is known after the render
+  if (e.type === 'supplied') nextTick(() => sparks.value?.trigger(undefined, { preset: 'trace', color: props.color, intensity: 1 }))
+  if (e.type === 'lost-supply') sparks.value?.trigger(undefined, { preset: 'fizzle', intensity: 0.6 })
+  if (e.type === 'source-trip') sparks.value?.trigger(undefined, { preset: 'jolt', color: 'var(--ui-error)', intensity: 1.4 })
   if (e.type === 'trip' || e.type === 'blow') {
     sparks.value?.trigger(undefined, { preset: 'jolt', color: 'var(--ui-error)', intensity: e.cause === 'short' ? 1.4 : 0.9 })
     if (e.cause === 'short') sparks.value?.trigger(undefined, { preset: 'burst', color: 'var(--ui-error)', intensity: 1.2 })
@@ -79,6 +80,23 @@ useGameEvent((e) => {
   if (e.type === 'repaired') sparks.value?.trigger(undefined, { preset: 'trace', intensity: 0.7 })
 })
 
+function terminal() {
+  const r = sparks.value!.$el.getBoundingClientRect()
+  return { x: Math.random() < 0.5 ? r.left : r.right, y: r.top + r.height / 2 }
+}
+
+// A device above its limit crackles until something gives
+const strained = computed(() => !!device.value && phase.value === 'running' && lineRatio(level, state.value, props.line!.id) > 1.000001)
+let crackle: ReturnType<typeof setInterval> | undefined
+onMounted(() => watch(strained, (on) => {
+  clearInterval(crackle)
+  if (!on) return
+  // From one of the terminals, so the label stays readable
+  const spit = () => sparks.value?.trigger(terminal(), { preset: 'tick', color: 'var(--ui-warning)', intensity: 0.8 })
+  spit()
+  crackle = setInterval(spit, 1300)
+}, { immediate: true }))
+
 // A leaking box drips now and then
 const leaking = computed(() => !!props.node && !!state.value.boxes[props.node.id]?.leaking)
 let drip: ReturnType<typeof setInterval> | undefined
@@ -86,7 +104,10 @@ onMounted(() => watch(leaking, (on) => {
   clearInterval(drip)
   if (on) drip = setInterval(() => water.value?.trigger(undefined, { preset: 'drip', intensity: 0.7 }), 4800)
 }, { immediate: true }))
-onBeforeUnmount(() => clearInterval(drip))
+onBeforeUnmount(() => {
+  clearInterval(drip)
+  clearInterval(crackle)
+})
 </script>
 
 <template>
@@ -94,21 +115,34 @@ onBeforeUnmount(() => clearInterval(drip))
     <component :is="node?.kind === 'box' ? WaterSplash : 'span'" :ref="node?.kind === 'box' ? 'water' : undefined" class="inline-flex" v-bind="node?.kind === 'box' ? { target: '.part', color: 'var(--ui-info)' } : {}">
       <button
         type="button"
-        class="part block rounded-md select-none"
-        :class="{ 'rounded-full': node?.kind === 'selector' }"
+        class="part block cursor-pointer select-none"
+        :class="node?.kind === 'selector' || node?.kind === 'bus' || line?.device?.kind === 'switch' ? 'rounded-full' : 'rounded-xl'"
         :data-part="id"
         :data-selected="isSelected"
         :aria-label="label"
         :aria-pressed="line && line.device!.kind !== 'fuse' ? device!.closed : undefined"
         @click="press"
       >
-        <template v-if="line">
-          <BreakerSwitch v-if="breaker" :def="breaker" :device="device!" :load="flow" />
-          <BladeSwitch v-else-if="line.device!.kind === 'switch'" :label="line.device!.label" :closed="device!.closed" :vertical="!!vertical" :live="state.lines[line.id]!.live" />
-          <FuseHolder v-else :label="line.device!.label" :device="device!" :load="flow" :oversized="oversized(level, state, line.id)" />
-        </template>
-        <NodePlate v-else :node="node!" :layout="layout" />
+        <DeviceChip v-if="line" :def="line.device!" :device="device!" :load="flow" :live="state.lines[line.id]!.live" :oversized="oversized(level, state, line.id)" :color="color" />
+        <NodeCard v-else :node="node!" :layout="layout" :color="color" />
       </button>
     </component>
   </ElectricSparks>
 </template>
+
+<style>
+.part-card {
+  border-radius: 12px;
+  background: var(--pw-box);
+  box-shadow: var(--pw-shadow);
+  transition: box-shadow 200ms ease, background-color 200ms ease;
+}
+.part-card.rounded-full { border-radius: 999px; }
+.part:hover .part-card { background: color-mix(in srgb, #fff 11%, var(--pw-card)); box-shadow: var(--pw-raise); }
+.part-card[data-tone="bad"] { box-shadow: 0 0 0 1px var(--ui-error); }
+.part-card[data-tone="warn"] { box-shadow: 0 0 0 1px var(--ui-warning); }
+.part-card[data-tone="water"] { box-shadow: 0 0 0 1px var(--ui-info); }
+
+.part[data-selected="true"] { outline: 1.5px solid rgb(255 255 255 / 0.55); outline-offset: 3px; }
+.part:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 3px; }
+</style>

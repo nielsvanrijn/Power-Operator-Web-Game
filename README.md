@@ -16,4 +16,6 @@ pnpm build
 - `src/components`: the control room
 - `src/effects`: copied canvas effects, see the [note](src/effects/README.md)
 
+The interface adapts components from `ui-vue`; see [THIRD-PARTY.md](THIRD-PARTY.md).
+
 Keyboard: arrow keys move over the board, Enter operates a part, P pauses.

@@ -1,0 +1,146 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { leaves } from '../composables/geometry'
+import { nodeSize } from '../composables/parts'
+import { useGame } from '../composables/useGame'
+import type { LayoutName, NodeDef } from '../sim/types'
+
+const props = defineProps<{ node: NodeDef, layout: LayoutName, color: string }>()
+const { level, state } = useGame()
+
+const size = computed(() => nodeSize(props.node, props.layout))
+const tall = computed(() => props.layout === 'tall')
+const source = computed(() => state.value.sources[props.node.id])
+const load = computed(() => state.value.loads[props.node.id])
+const box = computed(() => state.value.boxes[props.node.id])
+
+/** The solid line runs from the common cable to the chosen one, the others stay dashed */
+const knob = computed(() => {
+  const n = props.node
+  if (n.kind !== 'selector') return
+  const to = (id: string) => {
+    const [x, y] = leaves(level, level.lines.find(l => l.id === id)!, n.id, props.layout)
+    return { x: 24 + x * 24, y: 24 + y * 24 }
+  }
+  const at = state.value.selectors[n.id]!
+  const line = level.lines.find(l => l.id === n.common)!
+  const live = state.value.lines[n.common]!.hot[line.from === n.id ? 0 : 1]
+  return { common: to(n.common), chosen: to(n.ports[at]!), rest: n.ports.filter((_, i) => i !== at).map(to), live }
+})
+
+const boxState = computed(() => {
+  const b = box.value
+  if (!b) return
+  if (b.repaired) return { icon: 'i-lucide-wrench', text: 'Repaired' }
+  if (!b.inspected) return { icon: 'i-lucide-circle-dashed', text: 'Closed lid' }
+  return b.leaking ? { icon: 'i-lucide-droplets', text: `Leak ${Math.round(b.water * 100)} %` } : { icon: 'i-lucide-circle-check', text: 'Sound' }
+})
+</script>
+
+<template>
+  <span v-if="node.kind === 'source'" class="part-card relative flex items-center gap-2 px-2.5 pb-1" :data-tone="source!.tripped ? 'bad' : undefined" :style="{ width: `${size[0]}px`, height: `${size[1]}px` }">
+    <UIcon name="i-lucide-utility-pole" class="size-4 shrink-0 text-highlighted" />
+    <span class="min-w-0 text-left whitespace-nowrap">
+      <span class="block text-xs leading-[15px] font-medium text-highlighted">{{ node.label }}</span>
+      <span class="block text-[11px] leading-[14px] text-muted tabular-nums">
+        <b v-if="source!.tripped" class="font-medium text-error">Tripped</b>
+        <template v-else>{{ Math.round(source!.output) }} / {{ node.capacity }} A</template>
+      </span>
+    </span>
+    <span class="track absolute inset-x-2.5 bottom-1 h-[3px]" aria-hidden="true"><span :style="{ width: `${Math.min(1, source!.output / node.capacity) * 100}%` }" /></span>
+  </span>
+
+  <span v-else-if="node.kind === 'bus'" class="part-card flex items-center justify-center rounded-full text-xs font-medium text-highlighted" :style="{ width: `${size[0]}px`, height: `${size[1]}px` }">{{ node.label }}</span>
+
+  <span v-else-if="node.kind === 'selector'" class="part-card relative block rounded-full" :style="{ width: `${size[0]}px`, height: `${size[1]}px`, color: knob!.live ? color : 'var(--ui-text-highlighted)' }">
+    <svg viewBox="0 0 48 48" class="block size-12" fill="none" stroke-linejoin="round" aria-hidden="true">
+      <path v-for="(p, i) in knob!.rest" :key="i" :d="`M24 24L${p.x} ${p.y}`" class="knob-rest" />
+      <path :d="`M${knob!.common.x} ${knob!.common.y}L24 24L${knob!.chosen.x} ${knob!.chosen.y}`" class="knob-halo" />
+      <path :d="`M${knob!.common.x} ${knob!.common.y}L24 24L${knob!.chosen.x} ${knob!.chosen.y}`" class="knob-line" />
+      <circle cx="24" cy="24" r="4" class="knob-hub" />
+    </svg>
+    <span class="knob-label absolute -left-3 rounded-[5px] px-1.5 text-[11px] leading-[18px] font-medium text-highlighted" :class="tall ? '-bottom-2.5' : '-top-2.5'">{{ node.label }}</span>
+  </span>
+
+  <span
+    v-else-if="node.kind === 'load'"
+    class="part-card relative flex"
+    :class="tall ? 'flex-col justify-center gap-0.5 px-2 text-left' : 'items-center gap-2 px-2.5'"
+    :data-on="load!.supplied || undefined"
+    :style="{ 'width': `${size[0]}px`, 'height': `${size[1]}px`, '--c': color }"
+  >
+    <span v-if="tall" class="flex items-center gap-1.5">
+      <UIcon :name="node.icon" class="load-icon size-4 shrink-0" />
+      <span class="text-[11px] text-muted tabular-nums">{{ node.demand }} A</span>
+      <span class="dot ml-auto" :data-on="load!.supplied || undefined" />
+    </span>
+    <UIcon v-else :name="node.icon" class="load-icon size-[18px] shrink-0" />
+    <span class="min-w-0 text-left whitespace-nowrap" :class="!tall && 'flex-1'">
+      <span class="block text-xs leading-4 font-medium text-highlighted">{{ node.label }}</span>
+      <span class="flex items-center gap-1 text-[11px] leading-[14px] text-muted tabular-nums">
+        <template v-if="load!.supplied">{{ tall ? 'Power on' : `${node.demand} A · On` }}</template>
+        <span v-else-if="node.battery" class="flex items-center gap-1 font-medium text-warning"><UIcon name="i-lucide-battery-warning" class="size-3" />{{ Math.ceil(load!.battery) }} s left</span>
+        <template v-else>{{ tall ? 'No power' : `${node.demand} A · Off` }}</template>
+      </span>
+    </span>
+    <span v-if="!tall" class="dot" :data-on="load!.supplied || undefined" />
+  </span>
+
+  <span v-else-if="node.kind === 'box'" class="part-card relative block overflow-hidden px-2.5 pt-2 text-left" :data-tone="box!.inspected && box!.leaking ? 'water' : undefined" :style="{ width: `${size[0]}px`, height: `${size[1]}px` }">
+    <span v-if="box!.inspected && box!.water > 0.02" class="box-water absolute inset-x-0 bottom-0" :style="{ height: `${box!.water * 100}%` }" aria-hidden="true" />
+    <span class="relative flex items-center gap-1.5 text-xs leading-4 font-medium text-highlighted">
+      <UIcon name="i-lucide-package" class="size-3.5 shrink-0" />{{ node.label }}
+      <UIcon :name="boxState!.icon" class="ml-auto size-3.5 shrink-0" :class="box!.inspected ? 'text-highlighted' : 'text-dimmed'" />
+    </span>
+    <span class="relative mt-0.5 block text-[11px] leading-[15px] whitespace-nowrap tabular-nums" :class="box!.inspected && box!.leaking ? 'font-medium text-info' : 'text-muted'">{{ boxState!.text }}</span>
+    <span class="relative flex items-center gap-1.5 text-[11px] leading-[15px] text-muted">
+      <span class="dot" :data-on="box!.live || undefined" />{{ box!.live ? 'Live' : box!.isolated ? 'Isolated' : 'Dead' }}
+    </span>
+  </span>
+
+  <span v-else class="earth flex items-center gap-2 px-2.5" :class="tall && 'gap-1.5 px-2'" :style="{ width: `${size[0]}px`, height: `${size[1]}px` }">
+    <svg viewBox="0 0 14 14" class="size-4 shrink-0" aria-hidden="true"><path d="M7 1v6M1.5 7h11M3.5 10h7M5.5 13h3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" fill="none" /></svg>
+    <span class="min-w-0 text-left whitespace-nowrap">
+      <span class="block text-xs leading-4 font-medium">{{ node.label }}</span>
+      <span class="block text-[11px] leading-[14px] opacity-80">{{ tall ? 'Crew at work' : 'Earthed, crew' }}</span>
+    </span>
+  </span>
+</template>
+
+<style>
+.dot {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.28);
+  transition: background-color 240ms ease, box-shadow 240ms ease;
+}
+.dot[data-on] { background: var(--ui-success); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-success) 22%, transparent); }
+
+.load-icon { color: var(--ui-text-dimmed); transition: color 240ms ease; }
+[data-on] .load-icon { color: var(--c); }
+.part-card[data-on] {
+  background: radial-gradient(90% 130% at 0% 0%, color-mix(in srgb, var(--c) 15%, transparent), transparent 70%), var(--pw-box);
+  box-shadow: var(--pw-raise);
+}
+
+.knob-line { stroke: currentColor; stroke-width: 2.5; }
+.knob-halo { stroke: currentColor; stroke-width: 9; stroke-opacity: 0.16; }
+.knob-rest { stroke: var(--pw-dead); stroke-width: 1.5; stroke-dasharray: 2 4; }
+.knob-hub { fill: var(--pw-box); stroke: currentColor; stroke-width: 2; }
+.knob-label { background: #3a3a3e; }
+
+.box-water {
+  background: color-mix(in srgb, var(--ui-info) 20%, transparent);
+  border-top: 1.5px solid var(--ui-info);
+  transition: height 0.2s linear;
+}
+
+.earth {
+  border-radius: 12px;
+  color: #fca5a5;
+  background: color-mix(in srgb, var(--ui-error) 12%, var(--pw-card));
+  border: 1px dashed color-mix(in srgb, var(--ui-error) 55%, transparent);
+}
+</style>

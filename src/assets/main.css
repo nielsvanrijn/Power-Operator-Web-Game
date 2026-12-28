@@ -2,113 +2,100 @@
 @import "@nuxt/ui";
 
 @theme {
-  --font-sans: "B612", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "B612 Mono", ui-monospace, monospace;
-  --font-sign: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
 }
 
 :root, .dark {
-  --room: #0f1715;
-  --desk: #18231f;
-  --desk-edge: #2c3b36;
-  --enamel: #213632;
-  --plate: #2d3432;
-  --plate-edge: #55625c;
-  --well: #14201d;
-  --cream: #f1ead8;
-  --brass: linear-gradient(155deg, #f0d9a4, #a37d42 22%, #6b4d25 48%, #c9a160 66%, #7a5a2e 84%, #d9b878);
-  --brass-tube: linear-gradient(#8a6630, #f3dda6 28%, #b98d4c 52%, #6b4a20);
-  --steel: #343b38;
-  --engraved: #b7c2b4;
-  --cable: #6d827a;
-  --live: #ffcf5c;
-  --alarm: #ff7a59;
-  --water: #7ccdeb;
+  --ui-text: #ededed;
+  --ui-text-highlighted: #fff;
+  --ui-text-muted: rgb(255 255 255 / 0.64);
+  --ui-text-dimmed: rgb(255 255 255 / 0.5);
+  --ui-primary: #4d8dff;
+  --ui-error: #f87171;
+  --ui-warning: #ffb35c;
+  --ui-success: #5fc88a;
+  --ui-info: #6cbcff;
 
-  --ui-bg: var(--desk);
-  --ui-bg-muted: var(--well);
-  --ui-bg-elevated: #24322d;
-  --ui-bg-accented: #31423c;
-  --ui-border: var(--desk-edge);
-  --ui-border-muted: var(--desk-edge);
-  --ui-border-accented: var(--plate-edge);
-  --ui-text: #dcd8c8;
-  --ui-text-muted: var(--engraved);
-  --ui-text-dimmed: #8fa097;
-  --ui-text-toned: #dcd8c8;
-  --ui-text-highlighted: var(--cream);
-  --ui-text-inverted: #1b1a12;
-  --ui-primary: var(--live);
-  --ui-error: var(--alarm);
-  --ui-info: var(--water);
-  --ui-radius: 0.3rem;
+  --pw-page: #121213;
+  --pw-card: color-mix(in oklab, var(--ui-bg), var(--ui-bg-muted) 30%);
+  --pw-box: color-mix(in srgb, #fff 7%, var(--pw-card));
+  --pw-soft: rgb(255 255 255 / 0.04);
+  --pw-line: rgb(255 255 255 / 0.1);
+  --pw-dead: rgb(255 255 255 / 0.3);
+  --pw-ink: rgb(255 255 255 / 0.78);
+  --pw-blue: #4d8dff;
+  --pw-violet: #b072ff;
+  --pw-shadow: 0 0 0 0.5px var(--pw-line), 0 1px 2px rgb(0 0 0 / 0.4);
+  --pw-raise: 0 0 0 0.5px rgb(255 255 255 / 0.16), 0 1px 3px rgb(0 0 0 / 0.5);
+  --pw-ease: cubic-bezier(0.32, 0.72, 0.24, 1);
 }
 
 html {
-  background: var(--room);
-  scrollbar-color: var(--plate-edge) transparent;
+  background: var(--pw-page);
+  scrollbar-color: rgb(255 255 255 / 0.2) transparent;
 }
 
 body {
   min-height: 100dvh;
   overflow-x: clip;
-  background: var(--room);
+  background: var(--pw-page);
   color: var(--ui-text);
-  font-size: 15px;
-  line-height: 1.5;
+  font-size: 13px;
+  line-height: 1.55;
   -webkit-tap-highlight-color: transparent;
 }
 
 button { touch-action: manipulation; }
 
-/* Engraved labels, as on the panel itself */
-.sign {
-  font-family: var(--font-sign);
-  font-weight: 600;
-  letter-spacing: 0.01em;
-}
-
 .panel {
+  border-radius: 14px;
+  background: var(--pw-card);
+  box-shadow: var(--pw-shadow);
+}
+
+.panel-title {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--ui-text-highlighted);
+}
+
+.well {
   border-radius: 10px;
-  background: linear-gradient(170deg, #202c28, var(--desk) 45%, #131c19);
-  box-shadow: inset 0 0 0 1px var(--desk-edge), inset 0 1px 0 rgb(255 255 255 / 0.09), 0 8px 18px -10px rgb(0 0 0 / 0.7);
+  background: var(--pw-soft);
+  box-shadow: inset 0 0 0 0.5px var(--pw-line);
 }
 
-/* A module screwed onto the mimic board */
-.plate {
-  position: relative;
-  border-radius: 7px;
-  background: linear-gradient(160deg, #48514d, var(--steel) 38%, #222826);
-  box-shadow: inset 0 0 0 3px #131917, inset 0 5px 6px -3px rgb(255 255 255 / 0.22), 0 2px 0 #0a100e, 0 9px 12px -3px rgb(0 0 0 / 0.65);
+/* Small status label; the dot pulses while it asks for attention */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 6px;
+  padding: 0 7px;
+  font-size: 12px;
+  line-height: 20px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--ui-text-muted);
+  background: rgb(255 255 255 / 0.07);
+}
+.pill[data-tone="good"] { color: #86efac; background: rgb(74 222 128 / 0.12); }
+.pill[data-tone="warn"] { color: var(--ui-warning); background: rgb(255 179 92 / 0.14); }
+.pill[data-tone="bad"] { color: #fca5a5; background: rgb(248 113 113 / 0.15); }
+.pill[data-tone="water"] { color: var(--ui-info); background: rgb(108 188 255 / 0.14); }
+.pill-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: pw-pulse 1.8s ease-in-out infinite;
 }
 
-/* Brass bezel, masked down to its rim */
-.plate::after {
-  position: absolute;
-  inset: 0;
-  padding: 2px;
-  border-radius: inherit;
-  background: var(--brass);
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  content: "";
-  pointer-events: none;
-}
+.track { position: relative; overflow: hidden; border-radius: 2px; background: rgb(255 255 255 / 0.1); }
+.track > span { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--c, var(--pw-ink)); transition: width 0.3s var(--pw-ease); }
 
-button.plate { cursor: pointer; }
-.part:hover .plate::after, button.plate:hover::after { filter: brightness(1.3); }
-button.plate:active { translate: 0 1px; }
-
-.part:focus-visible {
-  outline: 3px solid var(--cream);
-  outline-offset: 3px;
-}
-
-.part[data-selected="true"] {
-  outline: 2px dashed var(--cream);
-  outline-offset: 3px;
-}
-
-.part[data-selected="true"]:focus-visible { outline: 3px solid var(--cream); }
+@keyframes pw-pulse { 50% { opacity: 0.4; } }
 
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after {

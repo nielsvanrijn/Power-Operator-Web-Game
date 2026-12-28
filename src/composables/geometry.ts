@@ -33,5 +33,20 @@ export function leaves(level: LevelDef, line: LineDef, node: string, layout: Lay
   return [Math.sign(b[0] - a[0]), Math.sign(b[1] - a[1])]
 }
 
-export const toD = (path: Point[], ux: number, uy: number) =>
-  path.map((p, i) => `${i ? 'L' : 'M'}${(p[0] * ux).toFixed(1)} ${(p[1] * uy).toFixed(1)}`).join('')
+/** SVG path with rounded corners, scaled to px */
+export function toD(path: Point[], ux: number, uy: number, radius = 8) {
+  const px = path.map(([x, y]) => [x * ux, y * uy] as const)
+  const f = (n: number) => n.toFixed(1)
+  return px.map((p, i) => {
+    const before = px[i - 1]
+    const after = px[i + 1]
+    if (!before) return `M${f(p[0])} ${f(p[1])}`
+    if (!after) return `L${f(p[0])} ${f(p[1])}`
+    const toward = (q: readonly [number, number]) => {
+      const d = distance(p, q)
+      const k = d ? Math.min(radius, d / 2) / d : 0
+      return `${f(p[0] + (q[0] - p[0]) * k)} ${f(p[1] + (q[1] - p[1]) * k)}`
+    }
+    return `L${toward(before)}Q${f(p[0])} ${f(p[1])} ${toward(after)}`
+  }).join('')
+}

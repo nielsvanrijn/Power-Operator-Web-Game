@@ -37,39 +37,39 @@ onBeforeUnmount(() => timers.forEach(clearTimeout))
     <template v-if="won">
       <div class="-mx-5 -mt-5 sm:-mx-7 sm:-mt-7">
         <Fireworks ref="fireworks" class="w-full">
-        <div class="flex w-full items-end justify-between gap-4 rounded-t-[10px] px-5 pt-5 sm:px-7 sm:pt-7">
+        <div class="flex w-full items-end justify-between gap-4 rounded-t-[14px] px-5 pt-5 sm:px-7 sm:pt-7">
           <div>
-            <p class="text-sm text-muted">Shift {{ level.number }}, {{ level.title }}</p>
-            <h1 id="report-title" class="sign mt-1 text-4xl leading-none text-highlighted">Shift completed</h1>
+            <p class="text-xs text-muted">Shift {{ level.number }}, {{ level.title }}</p>
+            <h1 id="report-title" class="mt-0.5 text-2xl leading-8 font-medium tracking-[-0.02em] text-highlighted">Shift completed</h1>
           </div>
-          <span class="flex gap-1.5" role="img" :aria-label="`${result.lamps} of 3 lamps`">
-            <span v-for="i in 3" :key="i" class="lamp size-7" :class="{ 'lamp-on': i <= result.lamps }" />
+          <span class="flex gap-2.5 pb-2.5" role="img" :aria-label="`${result.lamps} of 3 lamps`">
+            <span v-for="i in 3" :key="i" class="lamp size-3.5" :class="{ 'lamp-on': i <= result.lamps }" />
           </span>
         </div>
       </Fireworks>
       </div>
-      <ul class="mt-6 divide-y divide-default rounded-md bg-(--well) px-4">
-        <li v-for="r in rows" :key="r.text" class="flex items-center gap-2.5 py-2.5 text-sm">
-          <UIcon :name="r.done ? 'i-lucide-check' : 'i-lucide-minus'" class="size-4 shrink-0" :class="r.done ? 'text-primary' : 'text-dimmed'" />
+      <ul class="well mt-5 divide-y divide-white/8 px-4">
+        <li v-for="r in rows" :key="r.text" class="flex items-center gap-2.5 py-2.5 text-[13px]">
+          <UIcon :name="r.done ? 'i-lucide-check' : 'i-lucide-minus'" class="size-4 shrink-0" :class="r.done ? 'text-success' : 'text-dimmed'" />
           <span :class="r.done ? 'text-highlighted' : 'text-muted'">{{ r.text }}</span>
           <span v-if="r.detail" class="ml-auto text-[13px] tabular-nums text-muted">{{ r.detail }}</span>
         </li>
       </ul>
     </template>
     <template v-else>
-      <p class="text-sm text-muted">Shift {{ level.number }}, {{ level.title }}</p>
-      <h1 id="report-title" class="sign mt-1 flex items-center gap-2.5 text-4xl leading-none text-highlighted">
-        <UIcon name="i-lucide-octagon-alert" class="size-8 shrink-0 text-error" />{{ loss!.title }}
+      <p class="text-xs text-muted">Shift {{ level.number }}, {{ level.title }}</p>
+      <h1 id="report-title" class="mt-0.5 flex items-center gap-2 text-2xl leading-8 font-medium tracking-[-0.02em] text-highlighted">
+        <UIcon name="i-lucide-octagon-alert" class="size-6 shrink-0 text-error" />{{ loss!.title }}
       </h1>
-      <p class="mt-4 text-[15px]/6">{{ loss!.cause }}</p>
-      <div class="mt-4 rounded-md bg-(--well) p-4">
-        <h2 class="sign text-lg leading-none text-primary">Next time</h2>
-        <p class="mt-2 text-sm/5.5">{{ loss!.tip }}</p>
+      <p class="mt-3 text-sm/6">{{ loss!.cause }}</p>
+      <div class="well mt-4 px-4 py-3">
+        <h2 class="panel-title">Next time</h2>
+        <p class="mt-1 text-[13px]/5.5">{{ loss!.tip }}</p>
       </div>
     </template>
     <div class="mt-6 flex flex-wrap gap-2">
-      <UButton v-if="won && hasNext" label="Next shift" trailing-icon="i-lucide-arrow-right" size="lg" autofocus @click="emit('next')" />
-      <UButton :label="won ? 'Run it again' : 'Try again'" icon="i-lucide-rotate-ccw" size="lg" :color="won && hasNext ? 'neutral' : 'primary'" :variant="won && hasNext ? 'subtle' : 'solid'" :autofocus="!(won && hasNext)" @click="emit('retry')" />
+      <UButton v-if="won && hasNext" label="Next shift" trailing-icon="i-lucide-arrow-right" size="lg" color="neutral" autofocus @click="emit('next')" />
+      <UButton :label="won ? 'Run it again' : 'Try again'" icon="i-lucide-rotate-ccw" size="lg" color="neutral" :variant="won && hasNext ? 'subtle' : 'solid'" :autofocus="!(won && hasNext)" @click="emit('retry')" />
       <UButton label="Back to the desk" size="lg" color="neutral" variant="ghost" @click="emit('leave')" />
     </div>
   </DeskDialog>
@@ -79,12 +79,7 @@ onBeforeUnmount(() => timers.forEach(clearTimeout))
 .lamp {
   display: inline-block;
   border-radius: 50%;
-  border: 2px solid transparent;
-  background: radial-gradient(circle at 35% 25%, rgb(255 255 255 / 0.35), transparent 40%) padding-box, linear-gradient(#141b18, #2b3833) padding-box, var(--brass) border-box;
+  background: rgb(255 255 255 / 0.14);
 }
-
-.lamp-on {
-  background: radial-gradient(circle at 35% 25%, #fffdf2, transparent 38%) padding-box, radial-gradient(circle at 50% 95%, #ffe9a3, transparent 60%) padding-box, linear-gradient(#c47d12, #ffc13d) padding-box, var(--brass) border-box;
-  box-shadow: 0 0 14px -1px var(--live);
-}
+.lamp-on { background: #ffd166; box-shadow: 0 0 0 3px rgb(255 209 102 / 0.18), 0 0 14px rgb(255 209 102 / 0.45); }
 </style>

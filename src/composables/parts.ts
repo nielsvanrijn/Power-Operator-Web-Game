@@ -1,0 +1,20 @@
+import type { DeviceDef, LayoutName, NodeDef, Tone } from '../sim/types'
+
+/** Sizes of the parts on the board in px; the ports sit on their edges */
+export function nodeSize(node: NodeDef, layout: LayoutName): [number, number] {
+  const tall = layout === 'tall'
+  switch (node.kind) {
+    case 'source': return tall ? [132, 48] : [106, 52]
+    case 'bus': return [Math.max(32, node.label.length * 7 + 20), 28]
+    case 'selector': return [48, 48]
+    case 'load': return tall ? [98, 68] : [138, 48]
+    case 'box': return tall ? [106, 64] : [126, 64]
+    case 'earth': return tall ? [102, 44] : [126, 44]
+  }
+}
+
+export function deviceSize(kind: DeviceDef['kind']): [number, number] {
+  return { breaker: [92, 46], switch: [90, 36], fuse: [88, 46] }[kind] as [number, number]
+}
+
+export const toneColor = (tone: Tone | undefined) => tone ? `var(--pw-${tone})` : 'var(--pw-ink)'

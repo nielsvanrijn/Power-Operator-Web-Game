@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import { useElementSize } from '@vueuse/core'
 import { computed, useTemplateRef } from 'vue'
-import { pathOf, splitPath } from '../composables/geometry'
+import { leaves, pathOf, splitPath } from '../composables/geometry'
+import { deviceSize, nodeSize, toneColor } from '../composables/parts'
 import { useGame } from '../composables/useGame'
+import { traceFeeds } from '../sim/feed'
 import type { LayoutName, LineDef } from '../sim/types'
 import BoardPart from './BoardPart.vue'
 import CableLayer from './CableLayer.vue'
 import CableMeter from './CableMeter.vue'
+import StatusPills from './StatusPills.vue'
 
 const emit = defineEmits<{ inspect: [] }>()
-const { level, state } = useGame()
+const { level, state, phase, powered } = useGame()
 
 const frame = useTemplateRef<HTMLElement>('frame')
 const { width, height } = useElementSize(frame)
@@ -18,7 +21,7 @@ const layout = computed<LayoutName>(() => width.value < 700 ? 'tall' : 'wide')
 const ux = computed(() => width.value / level.size[layout.value][0])
 const uy = computed(() => {
   const rows = level.size[layout.value][1]
-  return layout.value === 'tall' ? 60 : Math.min(96, Math.max(68, height.value / rows))
+  return layout.value === 'tall' ? 60 : Math.min(92, Math.max(58, height.value / rows))
 })
 const boardHeight = computed(() => level.size[layout.value][1] * uy.value)
 
@@ -27,6 +30,37 @@ const spot = (l: LineDef, t: number) => splitPath(pathOf(level, l, layout.value)
 
 const devices = computed(() => level.lines.filter(l => l.device).map(l => ({ line: l, ...spot(l, l.deviceAt?.[layout.value] ?? 0.5) })))
 const meters = computed(() => level.lines.filter(l => l.meterAt).map(l => ({ line: l, ...spot(l, l.meterAt![layout.value]!) })))
+
+const feeds = computed(() => traceFeeds(level, state.value))
+const lineColor = (l: LineDef) => toneColor(feeds.value.lines[l.id]![0] ?? feeds.value.lines[l.id]![1])
+
+/** A port wherever a cable meets a part: filled in its colour when live, hollow when dead */
+const ports = computed(() => level.lines.flatMap((l) => {
+  const { hot } = state.value.lines[l.id]!
+  const tones = feeds.value.lines[l.id]!
+  const list = [l.from, l.to].flatMap((id, i) => {
+    const node = level.nodes.find(n => n.id === id)!
+    if (node.kind === 'bus') return []
+    const [w, h] = nodeSize(node, layout.value)
+    const [dx, dy] = leaves(level, l, id, layout.value)
+    const [x, y] = node.at[layout.value]
+    return [{ x: x * ux.value + dx * w / 2, y: y * uy.value + dy * h / 2, hot: hot[i]!, color: toneColor(tones[i]) }]
+  })
+  if (l.device) {
+    const { at: [x, y], vertical } = spot(l, l.deviceAt?.[layout.value] ?? 0.5)
+    const [w, h] = deviceSize(l.device.kind)
+    const path = pathOf(level, l, layout.value)
+    // The first half ends on the side the cable comes from
+    const { before } = splitPath(path, l.deviceAt?.[layout.value] ?? 0.5)
+    const [px, py] = before.at(-2)!
+    const [sx, sy] = [Math.sign(px - x), Math.sign(py - y)]
+    for (const i of [0, 1]) {
+      const k = i ? -1 : 1
+      list.push({ x: x * ux.value + (vertical ? 0 : k * sx * w / 2), y: y * uy.value + (vertical ? k * sy * h / 2 : 0), hot: hot[i]!, color: toneColor(tones[i]) })
+    }
+  }
+  return list
+}))
 
 const STEPS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 
@@ -56,39 +90,47 @@ function onKeydown(e: KeyboardEvent) {
 </script>
 
 <template>
-  <section ref="frame" class="board relative w-full rounded-lg" aria-label="Mimic board" @keydown="onKeydown">
-    <div v-if="width" class="relative" :style="{ height: `${boardHeight}px` }">
-      <svg class="absolute inset-0 size-full" aria-hidden="true">
-        <defs>
-          <linearGradient id="brass" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stop-color="#f0d9a4" /><stop offset="0.25" stop-color="#a37d42" /><stop offset="0.5" stop-color="#6b4d25" /><stop offset="0.7" stop-color="#c9a160" /><stop offset="1" stop-color="#7a5a2e" />
-          </linearGradient>
-          <radialGradient id="steel" cx="0.35" cy="0.25" r="0.9">
-            <stop offset="0" stop-color="#5c6661" /><stop offset="0.5" stop-color="#303734" /><stop offset="1" stop-color="#171c1a" />
-          </radialGradient>
-          <linearGradient id="dial" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stop-color="#fbf4e0" /><stop offset="1" stop-color="#d8cba9" />
-          </linearGradient>
-        </defs>
-        <CableLayer :level="level" :layout="layout" :ux="ux" :uy="uy" :state="state" />
-      </svg>
-      <div v-for="n in level.nodes" :key="n.id" class="absolute flex -translate-1/2" :style="place(n.at[layout])">
-        <BoardPart :node="n" :layout="layout" @inspect="emit('inspect')" />
-      </div>
-      <div v-for="d in devices" :key="d.line.id" class="absolute flex -translate-1/2" :style="place(d.at)">
-        <BoardPart :line="d.line" :layout="layout" :vertical="d.vertical" @inspect="emit('inspect')" />
-      </div>
-      <div v-for="m in meters" :key="m.line.id" class="absolute flex -translate-1/2" :style="place(m.at)">
-        <CableMeter :line="state.lines[m.line.id]!" :capacity="m.line.capacity" />
+  <section class="board panel flex w-full flex-col" :data-paused="phase === 'paused' || undefined" aria-labelledby="board-title" @keydown="onKeydown">
+    <header class="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2">
+      <h2 id="board-title" class="panel-title">Grid</h2>
+      <span class="text-xs text-muted">{{ powered ? 'On load' : 'Board dead, safe to plan' }}</span>
+      <StatusPills class="sm:ml-auto" />
+    </header>
+    <div ref="frame" class="board-field relative min-h-0 flex-1">
+      <div v-if="width" class="relative" :style="{ height: `${boardHeight}px` }">
+        <svg class="absolute inset-0 size-full overflow-visible" aria-hidden="true">
+          <CableLayer :level="level" :layout="layout" :ux="ux" :uy="uy" :state="state" />
+        </svg>
+        <div v-for="n in level.nodes" :key="n.id" class="absolute flex -translate-1/2" :style="place(n.at[layout])">
+          <BoardPart :node="n" :layout="layout" :color="toneColor(feeds.nodes.get(n.id))" @inspect="emit('inspect')" />
+        </div>
+        <div v-for="d in devices" :key="d.line.id" class="absolute flex -translate-1/2" :style="place(d.at)">
+          <BoardPart :line="d.line" :layout="layout" :color="lineColor(d.line)" @inspect="emit('inspect')" />
+        </div>
+        <svg class="pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden="true">
+          <circle v-for="(p, i) in ports" :key="i" :cx="p.x" :cy="p.y" r="3.25" class="port" :style="{ stroke: p.hot ? p.color : undefined, fill: p.hot ? p.color : undefined }" />
+        </svg>
+        <div v-for="m in meters" :key="m.line.id" class="absolute flex -translate-1/2" :style="place(m.at)">
+          <CableMeter :line="state.lines[m.line.id]!" :capacity="m.line.capacity" :color="lineColor(m.line)" />
+        </div>
       </div>
     </div>
   </section>
 </template>
 
 <style>
-/* Patinated panels in a brass-edged frame */
-.board {
-  background: radial-gradient(120% 90% at 50% 20%, transparent 45%, rgb(0 0 0 / 0.42)), url("../assets/board-tiles.svg") 0 0 / 256px;
-  box-shadow: inset 0 0 0 1px #0a100e, inset 0 6px 16px rgb(0 0 0 / 0.55), 0 0 0 1px #8a6c3c, 0 0 0 3px #1a211e;
+.board-field {
+  border-radius: 0 0 14px 14px;
+  background: radial-gradient(circle, rgb(255 255 255 / 0.055) 1px, transparent 1.2px) 0 0 / 20px 20px;
+  box-shadow: inset 0 0.5px 0 var(--pw-line);
 }
+
+.port {
+  fill: var(--pw-card);
+  stroke: rgb(255 255 255 / 0.45);
+  stroke-width: 1.5;
+  transition: fill 200ms ease, stroke 200ms ease;
+}
+
+.board[data-paused] .cable-flow path { animation-play-state: paused; }
 </style>

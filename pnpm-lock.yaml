@@ -8,15 +8,9 @@ importers:
 
   .:
     dependencies:
-      '@fontsource/b612':
-        specifier: ^6.0.0
-        version: 6.0.0
-      '@fontsource/b612-mono':
-        specifier: ^6.0.0
-        version: 6.0.0
-      '@fontsource/barlow-condensed':
-        specifier: ^6.0.0
-        version: 6.0.0
+      '@fontsource-variable/inter':
+        specifier: ^6.0.1
+        version: 6.0.1
       '@nuxt/ui':
         specifier: ^4.13.3
         version: 4.13.3(df79aff1e7f20b7e21b907b6ffcfcfb3)
@@ -96,14 +90,8 @@ packages:
     peerDependencies:
       vue: '>=3.3.0'
 
-  '@fontsource/b612-mono@6.0.0':
-    resolution: {integrity: sha512-n4/NWtkT+powdIBG0n+EC95D/cCUkvKK2pvYGUs52jqqF5NXwRPhMPVXggWGH+e07BidaIGubCTAlNqqtQyggw==}
-
-  '@fontsource/b612@6.0.0':
-    resolution: {integrity: sha512-5MpkBeiPvAoOPDEYiV8AeP++tzeDTpI5w6qJCjQln9OxB43GnrOh3BnhtM6pI2Z0Xv3p01+qlM4tmNHeSCzi/Q==}
-
-  '@fontsource/barlow-condensed@6.0.0':
-    resolution: {integrity: sha512-NucIFqcGv/PlTiar2nwvhGGPMdoNPsucsU51uOLLDkGQlDgm1phvKq7x0HXb36MOOIxbSL6mh1HVppSk4vCvaA==}
+  '@fontsource-variable/inter@6.0.1':
+    resolution: {integrity: sha512-VFakf7imBMTVCdtuReS2pq/Bg7oD+aN6iEl50LgA9Xtw8+IiI94JDRfTNhzbtSrOB5a30GddSB0xLOxqvaa8Hw==}
 
   '@iconify-json/lucide@1.2.169':
     resolution: {integrity: sha512-GnhLzCgHttslo1V6BpHHDVh12jlEoG0xkpSxrCjMU4k3iJBBeWrOudNNgc6xmfDZ3NDc8LSy2kOrsGmwNgI9TQ==}
@@ -1969,11 +1957,7 @@ snapshots:
       '@floating-ui/utils': 0.2.13
       vue: 3.5.48(typescript@6.0.3)
 
-  '@fontsource/b612-mono@6.0.0': {}
-
-  '@fontsource/b612@6.0.0': {}
-
-  '@fontsource/barlow-condensed@6.0.0': {}
+  '@fontsource-variable/inter@6.0.1': {}
 
   '@iconify-json/lucide@1.2.169':
     dependencies:

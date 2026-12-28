@@ -72,27 +72,28 @@ defineExpose({ focus })
 </script>
 
 <template>
-  <section ref="root" class="panel p-4" aria-labelledby="inspector-title" @keydown.esc="back">
+  <section ref="root" class="panel px-4 py-3" aria-labelledby="inspector-title" @keydown.esc="back">
     <template v-if="selected">
       <div class="flex items-start justify-between gap-3">
-        <h2 id="inspector-title" class="sign text-lg leading-none text-highlighted">{{ title }}</h2>
-        <UButton icon="i-lucide-x" size="xs" color="neutral" variant="ghost" class="-my-1.5 -mr-1.5" aria-label="Close" @click="back(); select(undefined)" />
+        <h2 id="inspector-title" class="panel-title">{{ title }}</h2>
+        <UButton icon="i-lucide-x" size="xs" color="neutral" variant="ghost" class="-my-0.5 -mr-1.5 max-[1079px]:-my-2.5 max-[1079px]:-mr-3" aria-label="Close" @click="back(); select(undefined)" />
       </div>
-      <p class="mt-2 text-sm/5">{{ text }}</p>
+      <p class="mt-1">{{ text }}</p>
 
       <div v-if="line?.device?.kind === 'fuse'" data-actions class="mt-3">
-        <div class="flex flex-wrap gap-1.5" role="group" aria-label="Fuses in stock">
+        <div class="well grid grid-cols-2 gap-px p-1 max-[1079px]:grid-cols-3" role="group" aria-label="Fuses in stock">
           <button
             v-for="f in stock"
             :key="f.rating"
             type="button"
-            class="cartridge"
+            class="fuse-option"
             :disabled="!f.count"
             :aria-label="`Fit ${f.rating} amp fuse, ${f.count} in stock`"
             @click="fit($event, f.rating)"
           >
-            <b class="font-mono text-sm">{{ f.rating }} A</b>
-            <span class="text-[11px]">{{ f.count ? `${f.count} left` : 'None' }}</span>
+            <span class="font-medium">{{ f.rating }} A</span>
+            <UIcon v-if="device!.rating === f.rating && !device!.blown" name="i-lucide-check" class="size-3.5 text-primary" />
+            <span class="ml-auto text-dimmed">{{ f.count ? `${f.count} left` : 'None' }}</span>
           </button>
         </div>
         <UButton
@@ -107,18 +108,17 @@ defineExpose({ focus })
         />
       </div>
 
-      <div v-else-if="node?.kind === 'selector'" class="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Positions">
-        <UButton
+      <div v-else-if="node?.kind === 'selector'" data-actions class="mt-3 flex flex-wrap gap-0.5" role="group" aria-label="Positions">
+        <button
           v-for="(name, i) in node.portLabels"
           :key="name"
-          :label="name"
-          :icon="state.selectors[node.id] === i ? 'i-lucide-check' : undefined"
-          size="sm"
-          color="neutral"
-          :variant="state.selectors[node.id] === i ? 'solid' : 'subtle'"
+          type="button"
+          class="position"
           :aria-pressed="state.selectors[node.id] === i"
           @click="act({ type: 'select', node: node.id, position: i })"
-        />
+        >
+          <UIcon v-if="state.selectors[node.id] === i" name="i-lucide-check" class="size-3.5" />{{ name }}
+        </button>
       </div>
 
       <div v-else-if="node && box" data-actions class="mt-3">
@@ -127,7 +127,7 @@ defineExpose({ focus })
             v-if="!box.inspected"
             label="Inspect"
             icon="i-lucide-search"
-            :color="box.live ? 'neutral' : 'primary'"
+            color="neutral"
             :variant="box.live ? 'subtle' : 'solid'"
             @click="act({ type: 'inspect', node: node.id })"
           />
@@ -145,7 +145,7 @@ defineExpose({ focus })
             @confirm="repair(node.id)"
           />
         </div>
-        <p v-if="box.inspected && box.leaking && blocker" class="mt-2 flex items-center gap-1.5 text-[13px]/5 text-highlighted">
+        <p v-if="box.inspected && box.leaking && blocker" class="mt-2 flex items-center gap-1.5 text-highlighted">
           <UIcon name="i-lucide-lock" class="size-3.5 shrink-0" />{{ blocker }}
         </p>
       </div>
@@ -159,33 +159,46 @@ defineExpose({ focus })
       />
     </template>
     <template v-else>
-      <h2 id="inspector-title" class="sign text-lg leading-none text-highlighted">Part details</h2>
-      <p class="mt-2 text-sm/5 text-muted">Press a part of the board to work it, or to read what it does.</p>
+      <h2 id="inspector-title" class="panel-title">Part details</h2>
+      <p class="mt-1 text-muted">Press a part of the board to work it, or to read what it does.</p>
     </template>
-    <p v-if="refusal" class="mt-3 flex items-start gap-1.5 text-[13px]/5 text-error" role="alert">
+    <p v-if="refusal" class="mt-3 flex items-start gap-1.5 text-error" role="alert">
       <UIcon name="i-lucide-ban" class="mt-0.5 size-3.5 shrink-0" />{{ refusal }}
     </p>
   </section>
 </template>
 
 <style>
-.cartridge {
+.fuse-option {
   display: flex;
-  min-width: 3.6rem;
-  min-height: 2.75rem;
-  flex-direction: column;
+  height: 30px;
   align-items: center;
-  justify-content: center;
-  border-radius: 5px;
-  color: #26231a;
-  line-height: 1.25;
-  background: var(--brass-tube) 0 0 / 7px 100% no-repeat, var(--brass-tube) 100% 0 / 7px 100% no-repeat, linear-gradient(#d9cfb4, #fffaf0 28%, #ece2c9 60%, #b5a98a);
-  box-shadow: 0 2px 4px rgb(0 0 0 / 0.55);
+  gap: 6px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--ui-text-highlighted);
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
+.fuse-option:hover, .position[aria-pressed="true"] { background: rgb(255 255 255 / 0.1); }
+.fuse-option:disabled { opacity: 0.4; background: none; cursor: not-allowed; }
 
-.cartridge:hover { filter: brightness(1.08); }
-.cartridge:active { translate: 0 1px; }
-.cartridge:focus-visible { outline: 3px solid var(--cream); outline-offset: 2px; }
-.cartridge:disabled { color: var(--engraved); background: var(--well); box-shadow: inset 0 0 0 1px var(--desk-edge); cursor: not-allowed; filter: none; }
+.position {
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  border-radius: 7px;
+  color: var(--ui-text-muted);
+  cursor: pointer;
+}
+.position:hover, .position[aria-pressed="true"] { color: var(--ui-text-highlighted); }
+.fuse-option:focus-visible, .position:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: -1px; }
+
+@media (max-width: 1079px) {
+  .fuse-option, .position { height: 40px; }
+  .fuse-option { gap: 4px; padding: 0 7px; }
+}
 </style>

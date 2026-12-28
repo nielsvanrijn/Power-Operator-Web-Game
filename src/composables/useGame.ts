@@ -1,6 +1,7 @@
 import { computed, inject, onBeforeUnmount, onScopeDispose, provide, ref, type InjectionKey } from 'vue'
 import { apply, createState, DT, grade, lineRatio, oversized, step, timeOf } from '../sim/engine'
 import type { Action, LevelDef, SimEvent } from '../sim/types'
+import { recordLoads, type LoadSegment } from './loadHistory'
 import { describe, lineLabel, nodeLabel, type Message } from './messages'
 import { progress, saveWin, startAttempt } from './progress'
 
@@ -19,6 +20,8 @@ export function createGame(level: LevelDef) {
   const log = ref<LogEntry[]>([])
   const selected = ref<Selection>()
   const refusal = ref<string>()
+  const loads = ref<LoadSegment[]>([])
+  const trips = ref<{ line: string, at: number }[]>([])
   const listeners = new Set<(e: SimEvent) => void>()
   let entry = 0
 
@@ -30,10 +33,12 @@ export function createGame(level: LevelDef) {
     for (const event of state.value.events.splice(0)) {
       const message = describe(level, state.value, event)
       if (message) report(message)
+      if (event.type === 'trip' || event.type === 'blow') trips.value.push({ line: event.line, at: timeOf(state.value) })
       if (event.type === 'won') saveWin(level.id, grade(level, state.value).lamps, roundTime(timeOf(state.value)))
       if (event.type === 'won' || event.type === 'lost') phase.value = 'over'
       listeners.forEach(run => run(event))
     }
+    recordLoads(loads.value, level, state.value)
   }
 
   function act(action: Action): boolean {
@@ -69,9 +74,12 @@ export function createGame(level: LevelDef) {
   function start() {
     state.value = createState(level, startAttempt(level.id))
     log.value = []
+    loads.value = []
+    trips.value = []
     selected.value = undefined
     refusal.value = undefined
     owed = 0
+    recordLoads(loads.value, level, state.value)
     begin()
   }
 
@@ -89,7 +97,7 @@ export function createGame(level: LevelDef) {
 
   const has = (test: (id: string) => boolean) => level.lines.filter(l => test(l.id)).map(l => lineLabel(level, l.id)).join(', ') || undefined
 
-  /** The annunciator: one window per kind of trouble this level can have */
+  /** One entry per kind of trouble this level can have */
   const alarms = computed<Alarm[]>(() => {
     const s = state.value
     const tripped = has(id => !!s.devices[id]?.tripped)
@@ -120,7 +128,7 @@ export function createGame(level: LevelDef) {
   const powered = computed(() => Object.values(state.value.sources).some(x => x.output > 0))
 
   return {
-    level, state, phase, log, selected, refusal, alarms, powered,
+    level, state, phase, log, selected, refusal, alarms, powered, loads, trips,
     act, start, togglePause, select, report,
     on(run: (e: SimEvent) => void) {
       listeners.add(run)

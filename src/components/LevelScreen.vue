@@ -5,13 +5,13 @@ import { progress } from '../composables/progress'
 import { createGame, provideGame } from '../composables/useGame'
 import { timeOf } from '../sim/engine'
 import type { LevelDef } from '../sim/types'
-import AnnunciatorStrip from './AnnunciatorStrip.vue'
 import BriefingDialog from './BriefingDialog.vue'
 import EventLog from './EventLog.vue'
 import InspectorPanel from './InspectorPanel.vue'
+import LoadTimeline from './LoadTimeline.vue'
 import MimicBoard from './MimicBoard.vue'
-import ObjectivesPanel from './ObjectivesPanel.vue'
 import ReportDialog from './ReportDialog.vue'
+import SupplyRouter from './SupplyRouter.vue'
 
 const props = defineProps<{ level: LevelDef, hasNext: boolean }>()
 const emit = defineEmits<{ leave: [], next: [] }>()
@@ -76,18 +76,18 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="level mx-auto flex min-h-dvh max-w-400 flex-col gap-2.5 p-2.5 sm:p-3.5 min-[1080px]:h-dvh min-[1080px]:min-h-160 overflow-clip">
-    <header class="flex items-center gap-1 sm:gap-2">
+  <div class="level mx-auto flex min-h-dvh max-w-400 flex-col gap-2.5 overflow-clip p-2.5 sm:p-3.5 min-[1080px]:h-dvh min-[1080px]:min-h-190">
+    <header class="flex items-center gap-1 sm:gap-1.5">
       <UButton icon="i-lucide-arrow-left" color="neutral" variant="ghost" aria-label="Back to the desk" @click="emit('leave')" />
-      <h1 class="sign min-w-0 truncate text-2xl leading-tight text-highlighted">
+      <h1 class="min-w-0 truncate text-[15px] leading-6 font-medium text-highlighted">
         {{ level.title }}
       </h1>
-      <span class="ml-auto min-w-14 text-right text-lg tabular-nums text-highlighted" role="timer" :aria-label="`Shift time ${clock(timeOf(state))}`">{{ clock(timeOf(state)) }}</span>
+      <span class="ml-auto min-w-12 pr-1 text-right text-[15px] font-medium tabular-nums text-highlighted" role="timer" :aria-label="`Shift time ${clock(timeOf(state))}`">{{ clock(timeOf(state)) }}</span>
       <UButton
         :label="progress.relaxed ? '½×' : '1×'"
         color="neutral"
         :variant="progress.relaxed ? 'subtle' : 'ghost'"
-        class="font-mono"
+        class="tabular-nums"
         :aria-pressed="progress.relaxed"
         aria-label="Half speed"
         title="Half speed"
@@ -107,38 +107,38 @@ onBeforeUnmount(() => {
 
     <div class="grid flex-1 gap-2.5 max-[1079px]:content-start min-[1080px]:min-h-0 min-[1080px]:grid-cols-[minmax(0,1fr)_20rem]">
       <main class="flex min-h-0 min-w-0 flex-col gap-2.5">
-        <AnnunciatorStrip />
         <div class="relative flex min-h-0 flex-1">
           <MimicBoard @inspect="inspector?.focus()" />
-          <div v-if="phase === 'paused'" class="pointer-events-none absolute inset-x-0 top-2 z-20 flex justify-center">
-            <span class="sign flex items-center gap-2 rounded-md bg-(--cream) px-3 py-1.5 text-base text-inverted">
+          <div v-if="phase === 'paused'" class="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex justify-center px-3 max-[1079px]:top-14 max-[1079px]:bottom-auto">
+            <span class="flex items-center gap-2 rounded-lg bg-(--ui-text-highlighted) px-3 py-1.5 font-medium text-black shadow-lg">
               <UIcon name="i-lucide-pause" class="size-4" />Clock paused. You can still work the board.
             </span>
           </div>
         </div>
+        <LoadTimeline class="shrink-0" />
       </main>
 
-      <aside class="flex min-h-0 flex-col gap-2.5 max-[1079px]:contents">
-        <InspectorPanel ref="inspector" class="inspector" />
-        <ObjectivesPanel />
-        <section class="panel p-4" aria-labelledby="hints-title">
+      <aside class="aside flex min-h-0 flex-col gap-2.5 max-[1079px]:contents min-[1080px]:overflow-y-auto">
+        <InspectorPanel ref="inspector" class="inspector shrink-0" />
+        <SupplyRouter class="shrink-0" />
+        <section class="panel shrink-0 px-4 py-3" aria-labelledby="hints-title">
           <div class="flex items-center justify-between gap-3">
-            <h2 id="hints-title" class="sign text-lg leading-none text-highlighted">Hints</h2>
+            <h2 id="hints-title" class="panel-title">Hints</h2>
             <UButton
               v-if="hints < level.hints.length"
               :label="hints ? 'Next hint' : 'Show a hint'"
               icon="i-lucide-lightbulb"
               size="xs"
               color="neutral"
-              variant="subtle"
+              variant="soft"
               @click="hint"
             />
           </div>
-          <ol v-if="hints" class="mt-2.5 space-y-2 text-sm/5" aria-live="polite">
+          <ol v-if="hints" class="mt-2 space-y-2" aria-live="polite">
             <li v-for="h in level.hints.slice(0, hints)" :key="h">{{ h }}</li>
           </ol>
         </section>
-        <EventLog class="flex-1" />
+        <EventLog class="min-h-32 flex-1" />
       </aside>
     </div>
 
@@ -148,6 +148,11 @@ onBeforeUnmount(() => {
 </template>
 
 <style>
+/* Room for the panels' hairline shadows inside the scrolling column */
+@media (min-width: 1080px) {
+  .aside { margin: -2px; padding: 2px; scrollbar-width: thin; }
+}
+
 /* On small screens the part in hand stays within reach of the thumb */
 @media (max-width: 1079px) {
   .level button[data-slot="base"] {
@@ -160,7 +165,8 @@ onBeforeUnmount(() => {
     position: sticky;
     z-index: 30;
     bottom: 10px;
-    box-shadow: inset 0 0 0 1px var(--plate-edge), 0 -8px 30px 4px rgb(0 0 0 / 0.55);
+    background: #232326;
+    box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.16), 0 -8px 30px 4px rgb(0 0 0 / 0.6);
   }
 }
 </style>

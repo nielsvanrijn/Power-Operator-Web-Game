@@ -17,6 +17,6 @@ onMounted(() => dialog.value?.showModal())
 </template>
 
 <style>
-.desk-dialog { box-shadow: inset 0 0 0 1px var(--plate-edge), 0 30px 80px -10px rgb(0 0 0 / 0.8); }
-.desk-dialog::backdrop { background: rgb(8 13 12 / 0.72); }
+.desk-dialog { box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.14), 0 24px 70px -10px rgb(0 0 0 / 0.8); }
+.desk-dialog::backdrop { background: rgb(10 10 11 / 0.66); }
 </style>
