@@ -4,7 +4,7 @@ import { clock } from '../composables/clock'
 import { clearProgress, progress } from '../composables/progress'
 import ElectricSparks from '../effects/electric-sparks/ElectricSparks.vue'
 import HoldButton from '../effects/hold-button/HoldButton.vue'
-import { LEVELS } from '../levels'
+import { LEVELS, SHIFTS, TRAINING } from '../levels'
 import CableLayer from './CableLayer.vue'
 
 const emit = defineEmits<{ play: [id: string] }>()
@@ -20,6 +20,7 @@ function flip() {
 }
 
 const next = computed(() => LEVELS.find(l => !progress.levels[l.id]?.lamps)?.id)
+const done = (id: string) => !!progress.levels[id]?.lamps
 const started = computed(() => Object.keys(progress.levels).length > 0)
 </script>
 
@@ -44,9 +45,25 @@ const started = computed(() => Object.keys(progress.levels).length > 0)
     </header>
 
     <main>
-      <h2 class="sr-only">Shifts</h2>
+      <h2 class="panel-title mb-2.5">Training</h2>
+      <ol class="grid gap-3.5 md:grid-cols-5">
+        <li v-for="(l, i) in TRAINING" :key="l.id" class="lesson-item" :data-live="i > 0 && done(TRAINING[i - 1]!.id)">
+          <button type="button" class="lesson panel flex size-full items-center gap-3 p-3 text-left md:flex-col md:items-start md:gap-2.5" @click="progress.desk = true; emit('play', l.id)">
+            <span class="flex items-center md:w-full md:justify-between">
+              <span class="well flex size-8 shrink-0 items-center justify-center"><UIcon :name="l.training!.icon" class="size-4" :class="l.id === next ? 'text-primary' : 'text-highlighted'" /></span>
+              <UIcon v-if="done(l.id)" name="i-lucide-check" class="hidden size-4 text-success md:block" />
+            </span>
+            <span class="min-w-0 flex-1">
+              <span class="block text-sm leading-5 font-medium text-highlighted">{{ l.title }}<span class="sr-only">{{ done(l.id) ? ', done' : '' }}</span></span>
+              <span class="block text-xs/4.5 text-muted">{{ l.tagline }}</span>
+            </span>
+            <UIcon v-if="done(l.id)" name="i-lucide-check" class="size-4 shrink-0 text-success md:hidden" />
+          </button>
+        </li>
+      </ol>
+      <h2 class="panel-title mt-6 mb-2.5">Shifts</h2>
       <ul class="grid gap-3 md:grid-cols-3">
-        <li v-for="l in LEVELS" :key="l.id">
+        <li v-for="l in SHIFTS" :key="l.id">
           <ElectricSparks ref="shifts" target=".shift" class="h-full w-full">
             <button type="button" class="shift panel flex size-full flex-col p-1.5 text-left" @click="progress.desk = true; emit('play', l.id)">
               <span class="shift-board well block w-full p-3" aria-hidden="true">
@@ -112,9 +129,23 @@ const started = computed(() => Object.keys(progress.levels).length > 0)
 [aria-checked="true"] > .desk-toggle { background: var(--ui-success); }
 [aria-checked="true"] > .desk-toggle > span { translate: 16px 0; }
 
-.shift { cursor: pointer; transition: box-shadow 200ms ease; }
-.shift:hover, .desk:hover { box-shadow: var(--pw-raise); }
-.desk:focus-visible, .shift:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 3px; }
+.lesson-item { position: relative; }
+.lesson-item:not(:first-child)::before {
+  content: "";
+  position: absolute;
+  background: var(--pw-dead);
+  inset: -14px auto auto 28px;
+  width: 1.5px;
+  height: 14px;
+}
+.lesson-item[data-live="true"]::before { background: var(--pw-blue); }
+@media (min-width: 48rem) {
+  .lesson-item:not(:first-child)::before { inset: 28px auto auto -14px; width: 14px; height: 1.5px; }
+}
+
+.lesson, .shift { cursor: pointer; transition: box-shadow 200ms ease; }
+.lesson:hover, .shift:hover, .desk:hover { box-shadow: var(--pw-raise); }
+.desk:focus-visible, .lesson:focus-visible, .shift:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 3px; }
 .shift-board { background: radial-gradient(circle, rgb(255 255 255 / 0.05) 1px, transparent 1.2px) 0 0 / 16px 16px, var(--pw-soft); }
 .shift-node { fill: var(--pw-box); stroke: rgb(255 255 255 / 0.22); }
 </style>

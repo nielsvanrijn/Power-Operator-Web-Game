@@ -76,12 +76,12 @@ defineExpose({ focus })
     <template v-if="selected">
       <div class="flex items-start justify-between gap-3">
         <h2 id="inspector-title" class="panel-title">{{ title }}</h2>
-        <UButton icon="i-lucide-x" size="xs" color="neutral" variant="ghost" class="-my-0.5 -mr-1.5 max-[1079px]:-my-2.5 max-[1079px]:-mr-3" aria-label="Close" @click="back(); select(undefined)" />
+        <UButton icon="i-lucide-x" size="xs" color="neutral" variant="ghost" class="-my-0.5 -mr-1.5 max-[1199px]:-my-2.5 max-[1199px]:-mr-3" aria-label="Close" @click="back(); select(undefined)" />
       </div>
       <p class="mt-1">{{ text }}</p>
 
       <div v-if="line?.device?.kind === 'fuse'" data-actions class="mt-3">
-        <div class="well grid grid-cols-2 gap-px p-1 max-[1079px]:grid-cols-3" role="group" aria-label="Fuses in stock">
+        <div class="well grid grid-cols-2 gap-px p-1 max-[1199px]:grid-cols-3" role="group" aria-label="Fuses in stock">
           <button
             v-for="f in stock"
             :key="f.rating"
@@ -197,7 +197,7 @@ defineExpose({ focus })
 .position:hover, .position[aria-pressed="true"] { color: var(--ui-text-highlighted); }
 .fuse-option:focus-visible, .position:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: -1px; }
 
-@media (max-width: 1079px) {
+@media (max-width: 1199px) {
   .fuse-option, .position { height: 40px; }
   .fuse-option { gap: 4px; padding: 0 7px; }
 }

@@ -1,4 +1,5 @@
 import type { LayoutName, LevelDef, LineDef, Point } from '../sim/types'
+import { deviceSize, METER_SIZE, nodeSize } from './parts'
 
 export const distance = (a: Point, b: Point) => Math.hypot(b[0] - a[0], b[1] - a[1])
 
@@ -31,6 +32,52 @@ export function leaves(level: LevelDef, line: LineDef, node: string, layout: Lay
   if (line.to === node) path.reverse()
   const [a, b] = [path[0]!, path[1]!]
   return [Math.sign(b[0] - a[0]), Math.sign(b[1] - a[1])]
+}
+
+/** Px per grid step */
+export interface Scale { ux: number, uy: number }
+
+/** Narrowest board that still has room for the wide layout */
+export const WIDE_FROM = 840
+
+export function scaleOf(level: LevelDef, layout: LayoutName, width: number, height: number): Scale {
+  const [columns, rows] = level.size[layout]
+  return layout === 'tall'
+    ? { ux: Math.min(90, width / columns), uy: 60 }
+    : { ux: Math.min(140, width / columns), uy: Math.min(92, Math.max(58, height / rows)) }
+}
+
+/**
+ * Splits a cable, in px, at `t` of the stretch that is not covered by the parts at its ends.
+ * Fractions of the full length would let parts of a fixed size run into each other on a narrow board.
+ */
+export function splitFree(level: LevelDef, line: LineDef, layout: LayoutName, { ux, uy }: Scale, t = 0.5) {
+  const path = pathOf(level, line, layout).map(([x, y]): Point => [x * ux, y * uy])
+  const total = path.slice(1).reduce((sum, p, i) => sum + distance(path[i]!, p), 0)
+  const covered = (id: string) => {
+    const [w, h] = nodeSize(level.nodes.find(n => n.id === id)!, layout)
+    return leaves(level, line, id, layout)[0] ? w / 2 : h / 2
+  }
+  const [start, end] = [covered(line.from), covered(line.to)]
+  return splitPath(path, Math.min(1, Math.max(0, (start + (total - start - end) * t) / total)))
+}
+
+export interface PlacedPart { id: string, x: number, y: number, w: number, h: number }
+
+/** Every part of the board with its centre and size in px */
+export function placeParts(level: LevelDef, layout: LayoutName, scale: Scale): PlacedPart[] {
+  const on = (line: LineDef, id: string, [w, h]: readonly [number, number], t?: number): PlacedPart => {
+    const { at: [x, y] } = splitFree(level, line, layout, scale, t)
+    return { id, x, y, w, h }
+  }
+  return [
+    ...level.nodes.map((n) => {
+      const [w, h] = nodeSize(n, layout)
+      return { id: n.id, x: n.at[layout][0] * scale.ux, y: n.at[layout][1] * scale.uy, w, h }
+    }),
+    ...level.lines.flatMap(l => l.device ? [on(l, l.id, deviceSize(l.device.kind), l.deviceAt?.[layout])] : []),
+    ...level.lines.flatMap(l => l.meterAt ? [on(l, `${l.id} meter`, METER_SIZE, l.meterAt[layout])] : []),
+  ]
 }
 
 /** SVG path with rounded corners, scaled to px */

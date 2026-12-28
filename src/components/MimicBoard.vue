@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useElementSize } from '@vueuse/core'
 import { computed, useTemplateRef } from 'vue'
-import { leaves, pathOf, splitPath } from '../composables/geometry'
+import { leaves, scaleOf, splitFree, WIDE_FROM } from '../composables/geometry'
 import { deviceSize, nodeSize, toneColor } from '../composables/parts'
 import { useGame } from '../composables/useGame'
 import { traceFeeds } from '../sim/feed'
@@ -17,19 +17,19 @@ const { level, state, phase, powered } = useGame()
 const frame = useTemplateRef<HTMLElement>('frame')
 const { width, height } = useElementSize(frame)
 
-const layout = computed<LayoutName>(() => width.value < 700 ? 'tall' : 'wide')
-const ux = computed(() => width.value / level.size[layout.value][0])
-const uy = computed(() => {
-  const rows = level.size[layout.value][1]
-  return layout.value === 'tall' ? 60 : Math.min(92, Math.max(58, height.value / rows))
+const layout = computed<LayoutName>(() => width.value < WIDE_FROM ? 'tall' : 'wide')
+const scale = computed(() => scaleOf(level, layout.value, width.value, height.value))
+const size = computed(() => {
+  const [columns, rows] = level.size[layout.value]
+  return { width: `${columns * scale.value.ux}px`, height: `${rows * scale.value.uy}px` }
 })
-const boardHeight = computed(() => level.size[layout.value][1] * uy.value)
 
-const place = ([x, y]: readonly [number, number]) => ({ left: `${x * ux.value}px`, top: `${y * uy.value}px` })
-const spot = (l: LineDef, t: number) => splitPath(pathOf(level, l, layout.value), t)
+const px = ([x, y]: readonly [number, number]) => ({ left: `${x}px`, top: `${y}px` })
+const place = ([x, y]: readonly [number, number]) => px([x * scale.value.ux, y * scale.value.uy])
+const spot = (l: LineDef, t?: number) => splitFree(level, l, layout.value, scale.value, t)
 
-const devices = computed(() => level.lines.filter(l => l.device).map(l => ({ line: l, ...spot(l, l.deviceAt?.[layout.value] ?? 0.5) })))
-const meters = computed(() => level.lines.filter(l => l.meterAt).map(l => ({ line: l, ...spot(l, l.meterAt![layout.value]!) })))
+const devices = computed(() => level.lines.filter(l => l.device).map(l => ({ line: l, ...spot(l, l.deviceAt?.[layout.value]) })))
+const meters = computed(() => level.lines.filter(l => l.meterAt).map(l => ({ line: l, ...spot(l, l.meterAt![layout.value]) })))
 
 const feeds = computed(() => traceFeeds(level, state.value))
 const lineColor = (l: LineDef) => toneColor(feeds.value.lines[l.id]![0] ?? feeds.value.lines[l.id]![1])
@@ -44,19 +44,17 @@ const ports = computed(() => level.lines.flatMap((l) => {
     const [w, h] = nodeSize(node, layout.value)
     const [dx, dy] = leaves(level, l, id, layout.value)
     const [x, y] = node.at[layout.value]
-    return [{ x: x * ux.value + dx * w / 2, y: y * uy.value + dy * h / 2, hot: hot[i]!, color: toneColor(tones[i]) }]
+    return [{ x: x * scale.value.ux + dx * w / 2, y: y * scale.value.uy + dy * h / 2, hot: hot[i]!, color: toneColor(tones[i]) }]
   })
   if (l.device) {
-    const { at: [x, y], vertical } = spot(l, l.deviceAt?.[layout.value] ?? 0.5)
+    const { at: [x, y], vertical, before } = spot(l, l.deviceAt?.[layout.value])
     const [w, h] = deviceSize(l.device.kind)
-    const path = pathOf(level, l, layout.value)
     // The first half ends on the side the cable comes from
-    const { before } = splitPath(path, l.deviceAt?.[layout.value] ?? 0.5)
-    const [px, py] = before.at(-2)!
-    const [sx, sy] = [Math.sign(px - x), Math.sign(py - y)]
+    const [fromX, fromY] = before.at(-2)!
+    const [sx, sy] = [Math.sign(fromX - x), Math.sign(fromY - y)]
     for (const i of [0, 1]) {
       const k = i ? -1 : 1
-      list.push({ x: x * ux.value + (vertical ? 0 : k * sx * w / 2), y: y * uy.value + (vertical ? k * sy * h / 2 : 0), hot: hot[i]!, color: toneColor(tones[i]) })
+      list.push({ x: x + (vertical ? 0 : k * sx * w / 2), y: y + (vertical ? k * sy * h / 2 : 0), hot: hot[i]!, color: toneColor(tones[i]) })
     }
   }
   return list
@@ -93,24 +91,25 @@ function onKeydown(e: KeyboardEvent) {
   <section class="board panel flex w-full flex-col" :data-paused="phase === 'paused' || undefined" aria-labelledby="board-title" @keydown="onKeydown">
     <header class="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2">
       <h2 id="board-title" class="panel-title">Grid</h2>
-      <span class="text-xs text-muted">{{ powered ? 'On load' : 'Board dead, safe to plan' }}</span>
-      <StatusPills class="sm:ml-auto" />
+      <span v-if="phase === 'paused'" class="pill pill-paused"><UIcon name="i-lucide-pause" class="size-3" />Paused, the board still works</span>
+      <span v-else class="text-xs text-muted">{{ powered ? 'On load' : 'Board dead, safe to plan' }}</span>
+      <StatusPills class="sm:ml-auto" data-guide="faults" />
     </header>
-    <div ref="frame" class="board-field relative min-h-0 flex-1">
-      <div v-if="width" class="relative" :style="{ height: `${boardHeight}px` }">
+    <div ref="frame" class="board-field relative flex min-h-0 flex-1 items-center justify-center">
+      <div v-if="width" class="relative shrink-0" :style="size">
         <svg class="absolute inset-0 size-full overflow-visible" aria-hidden="true">
-          <CableLayer :level="level" :layout="layout" :ux="ux" :uy="uy" :state="state" />
+          <CableLayer :level="level" :layout="layout" :ux="scale.ux" :uy="scale.uy" :state="state" />
         </svg>
         <div v-for="n in level.nodes" :key="n.id" class="absolute flex -translate-1/2" :style="place(n.at[layout])">
           <BoardPart :node="n" :layout="layout" :color="toneColor(feeds.nodes.get(n.id))" @inspect="emit('inspect')" />
         </div>
-        <div v-for="d in devices" :key="d.line.id" class="absolute flex -translate-1/2" :style="place(d.at)">
+        <div v-for="d in devices" :key="d.line.id" class="absolute flex -translate-1/2" :style="px(d.at)">
           <BoardPart :line="d.line" :layout="layout" :color="lineColor(d.line)" @inspect="emit('inspect')" />
         </div>
         <svg class="pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden="true">
           <circle v-for="(p, i) in ports" :key="i" :cx="p.x" :cy="p.y" r="3.25" class="port" :style="{ stroke: p.hot ? p.color : undefined, fill: p.hot ? p.color : undefined }" />
         </svg>
-        <div v-for="m in meters" :key="m.line.id" class="absolute flex -translate-1/2" :style="place(m.at)">
+        <div v-for="m in meters" :key="m.line.id" class="absolute flex -translate-1/2" :style="px(m.at)" :data-meter="m.line.id">
           <CableMeter :line="state.lines[m.line.id]!" :capacity="m.line.capacity" :color="lineColor(m.line)" />
         </div>
       </div>
@@ -131,6 +130,8 @@ function onKeydown(e: KeyboardEvent) {
   stroke-width: 1.5;
   transition: fill 200ms ease, stroke 200ms ease;
 }
+
+.pill.pill-paused { color: #000; background: var(--ui-text-highlighted); }
 
 .board[data-paused] .cable-flow path { animation-play-state: paused; }
 </style>

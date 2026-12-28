@@ -19,7 +19,7 @@ const latest = computed(() => log.value.find(e => e.severity === 'alarm' || e.se
   <section class="panel flex flex-col px-4 py-3" aria-labelledby="log-title">
     <h2 id="log-title" class="panel-title">Desk log</h2>
     <p v-if="!log.length" class="mt-1 text-muted">Quiet so far.</p>
-    <ol v-else class="-mr-2 mt-2 min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-2 max-[1079px]:max-h-48" tabindex="0" aria-label="Events, newest first">
+    <ol v-else class="-mr-2 mt-2 min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-2 max-[1199px]:max-h-48" tabindex="0" aria-label="Events, newest first">
       <li v-for="e in log" :key="e.id" class="flex items-start gap-2 text-xs/5">
         <span class="tabular-nums text-dimmed">{{ clock(e.time) }}</span>
         <UIcon :name="ICONS[e.severity]" class="mt-0.75 size-3.5 shrink-0" :class="{ 'text-error': e.severity === 'alarm', 'text-warning': e.severity === 'warning', 'text-success': e.severity === 'good' }" />

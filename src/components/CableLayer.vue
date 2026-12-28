@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { pathOf, splitPath, toD } from '../composables/geometry'
+import { pathOf, splitFree, toD } from '../composables/geometry'
 import { toneColor } from '../composables/parts'
 import { lineRatio } from '../sim/engine'
 import { traceFeeds } from '../sim/feed'
@@ -12,10 +12,8 @@ const props = defineProps<{ level: LevelDef, layout: LayoutName, ux: number, uy:
 const PERIOD = 84
 
 const shapes = computed(() => props.level.lines.map((l) => {
-  const path = pathOf(props.level, l, props.layout)
-  const { before, after } = splitPath(path, l.deviceAt?.[props.layout] ?? 0.5)
-  const d = (p: typeof path) => toD(p, props.ux, props.uy)
-  return { id: l.id, whole: d(path), halves: [d(before), d(after)] }
+  const { before, after } = splitFree(props.level, l, props.layout, { ux: props.ux, uy: props.uy }, l.deviceAt?.[props.layout])
+  return { id: l.id, whole: toD(pathOf(props.level, l, props.layout), props.ux, props.uy), halves: [toD(before, 1, 1), toD(after, 1, 1)] }
 }))
 
 const feeds = computed(() => traceFeeds(props.level, props.state).lines)

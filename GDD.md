@@ -74,13 +74,23 @@ The sources and their licence are in [THIRD-PARTY.md](THIRD-PARTY.md).
 
 - State before spectacle: current, rating and status are always readable, with effects around a component and never over its text for long.
 - Danger is never colour alone: always an icon, a word or a shape as well.
-- Mouse, touch and keyboard are equal. The board has a wide layout and a tall one for phones.
+- Mouse, touch and keyboard are equal. The board has a wide layout and a tall one for phones, and parts keep a minimum gap on every width, so there is always some cable to see between them.
 - Reduced motion replaces particles with a brief glow. No full-screen flashing.
 - The clock can be paused or run at half speed, and planning is never punished.
 
 ## Teaching
 
-Each level introduces one idea and combines it with the previous ones. The briefing names the idea in two or three sentences; hints reveal the reasoning one step at a time.
+Five short training levels introduce the parts one by one, and with them the panels around the board. A guide points at one thing at a time: it explains with the clock stopped, or asks for an action and moves on once the board shows the result. Working ahead is fine, the guide skips what is already done, and it can be closed. Training has no lamps, only a list of what was learned.
+
+| Training | Parts | Panels |
+| --- | --- | --- |
+| 1 **Power on** | source, breaker, customer | part details, work order |
+| 2 **Junctions** | junction, switch, earthed site | hints |
+| 3 **Overload** | feeders, tripping and resetting | load, faults, desk log |
+| 4 **Fuses** | fuse holder, cable limit, gauge | picking a fuse in the details |
+| 5 **Leaks** | junction box, pump station | repairing in the details, the clock |
+
+In the shifts each level introduces one idea and combines it with the previous ones. The briefing names the idea in two or three sentences; hints reveal the reasoning one step at a time.
 
 ## Levels
 

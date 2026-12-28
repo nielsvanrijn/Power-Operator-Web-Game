@@ -1,5 +1,6 @@
 import { computed, inject, onBeforeUnmount, onScopeDispose, provide, ref, type InjectionKey } from 'vue'
 import { apply, createState, DT, grade, lineRatio, oversized, step, timeOf } from '../sim/engine'
+import { currentStep } from '../sim/guide'
 import type { Action, LevelDef, SimEvent } from '../sim/types'
 import { recordLoads, type LoadSegment } from './loadHistory'
 import { describe, lineLabel, nodeLabel, type Message } from './messages'
@@ -25,6 +26,11 @@ export function createGame(level: LevelDef) {
   const listeners = new Set<(e: SimEvent) => void>()
   let entry = 0
 
+  const steps = level.training?.guide ?? []
+  const stepAt = ref(0)
+  const lesson = computed(() => phase.value === 'running' || phase.value === 'paused' ? steps[stepAt.value] : undefined)
+  const advance = (at = stepAt.value) => (stepAt.value = currentStep(steps, at, state.value, selected.value?.id))
+
   function report(message: Message) {
     log.value = [{ ...message, id: entry++, time: timeOf(state.value) }, ...log.value].slice(0, 40)
   }
@@ -39,6 +45,7 @@ export function createGame(level: LevelDef) {
       listeners.forEach(run => run(event))
     }
     recordLoads(loads.value, level, state.value)
+    advance()
   }
 
   function act(action: Action): boolean {
@@ -56,7 +63,8 @@ export function createGame(level: LevelDef) {
     raf = requestAnimationFrame(frame)
     const passed = Math.min(MAX_CATCH_UP, (now - last) / 1000)
     last = now
-    if (phase.value !== 'running') return
+    // The clock waits while the guide explains something
+    if (phase.value !== 'running' || (lesson.value && !lesson.value.until)) return
     owed += passed * (progress.relaxed ? 0.5 : 1)
     while (owed >= DT && phase.value === 'running') {
       owed -= DT
@@ -79,6 +87,7 @@ export function createGame(level: LevelDef) {
     selected.value = undefined
     refusal.value = undefined
     owed = 0
+    advance(0)
     recordLoads(loads.value, level, state.value)
     begin()
   }
@@ -91,6 +100,7 @@ export function createGame(level: LevelDef) {
   function select(selection: Selection | undefined) {
     selected.value = selection
     refusal.value = undefined
+    advance()
   }
 
   onScopeDispose(() => cancelAnimationFrame(raf))
@@ -104,11 +114,13 @@ export function createGame(level: LevelDef) {
     const blown = has(id => !!s.devices[id]?.blown)
     const over = has(id => lineRatio(level, s, id) > 1.000001)
     const large = has(id => oversized(level, s, id))
-    const list: Alarm[] = [{ id: 'trip', label: 'Trip', icon: 'i-lucide-zap-off', detail: tripped, lit: !!tripped }]
+    const list: Alarm[] = [
+      { id: 'trip', label: 'Trip', icon: 'i-lucide-zap-off', detail: tripped, lit: !!tripped },
+      { id: 'overload', label: 'Overload', icon: 'i-lucide-gauge', detail: over, lit: !!over },
+    ]
     if (level.fuseStock) {
       list.push(
         { id: 'fuse', label: 'Fuse blown', icon: 'i-lucide-unplug', detail: blown, lit: !!blown },
-        { id: 'overload', label: 'Overload', icon: 'i-lucide-gauge', detail: over, lit: !!over },
         { id: 'large', label: 'Fuse too large', icon: 'i-lucide-ruler', detail: large, lit: !!large },
       )
     }
@@ -129,6 +141,9 @@ export function createGame(level: LevelDef) {
 
   return {
     level, state, phase, log, selected, refusal, alarms, powered, loads, trips,
+    lesson, stepAt, steps,
+    nextStep: () => advance(stepAt.value + 1),
+    endGuide: () => (stepAt.value = steps.length),
     act, start, togglePause, select, report,
     on(run: (e: SimEvent) => void) {
       listeners.add(run)

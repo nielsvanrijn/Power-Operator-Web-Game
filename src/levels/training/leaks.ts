@@ -1,0 +1,45 @@
+import type { LevelDef } from '../../sim/types'
+
+export const leaks: LevelDef = {
+  id: 'leaks',
+  number: 5,
+  title: 'Leaks',
+  tagline: 'Isolate, pump dry, repair',
+  training: {
+    icon: 'i-lucide-droplets',
+    guide: [
+      { target: { part: 'X1' }, title: 'A junction box', text: 'Cables meet inside. You cannot open it while it is live, and water in a live box ends in a short circuit.' },
+      { target: { part: 'QA' }, title: 'Cut off one side', text: 'The damp alarm is on, so this box is leaking. Switch QA off. If it has tripped, one press does it.', until: [{ kind: 'off', line: 'QA' }] },
+      { target: { part: 'S1' }, title: 'And the other side', text: 'Open S1 as well. A box is only isolated with every cable to it open.', until: [{ kind: 'off', line: 'S1' }] },
+      { target: { part: 'pump' }, title: 'The pump does the rest', text: 'It pumps a dead box dry, as long as the pump station itself has power.' },
+      { target: { part: 'X1' }, title: 'Lift the lid', text: 'Press Box 1, then Inspect in its details.', until: [{ kind: 'inspected', node: 'X1' }] },
+      { target: { panel: 'details' }, title: 'Repair it', text: 'Once it is dry, hold the repair button until it is full.', until: [{ kind: 'repaired', node: 'X1' }] },
+      { target: { part: 'S1' }, title: 'Back in service', text: 'Close S1 again.', until: [{ kind: 'closed', line: 'S1' }] },
+      { target: { part: 'QA' }, title: 'And QA', text: 'Switch QA on. The cinema gets its power back through the repaired box.', until: [{ kind: 'closed', line: 'QA' }] },
+      { target: { panel: 'clock' }, title: 'Time to think', text: 'In a real shift the clock matters. You can always pause and keep working, or play at half speed.' },
+      { target: { panel: 'order' }, title: 'Hold it stable', text: 'One more time, until the bar is full. After this you are ready for your first shift.', until: [{ kind: 'won' }] },
+    ],
+    learned: ['Isolate a box on every side before you open it', 'A pump station with power dries a dead box', 'Pausing is free, and the board still works'],
+  },
+  briefing: [],
+  objectives: [{ kind: 'supply', load: 'cinema' }, { kind: 'repair' }, { kind: 'in-service' }],
+  hints: ['Open QA and S1, then press Box 1 and inspect it.', 'Wait until it is dry and hold the repair button. Then close S1 and QA again.'],
+  size: { wide: [12, 5.4], tall: [6, 10.4] },
+  nodes: [
+    { id: 'intake', kind: 'source', label: 'Intake', capacity: 120, at: { wide: [1.05, 2.7], tall: [3, 0.8] } },
+    { id: 'hub', kind: 'bus', label: 'Hub', at: { wide: [2.9, 2.7], tall: [3, 2.3] } },
+    { id: 'X1', kind: 'box', label: 'Box 1', at: { wide: [6.4, 1.2], tall: [1.2, 5.6] } },
+    { id: 'cinema', kind: 'load', label: 'Cinema', icon: 'i-lucide-clapperboard', demand: 30, at: { wide: [10.87, 1.2], tall: [1.2, 9.4] } },
+    { id: 'pump', kind: 'load', label: 'Pump station', icon: 'i-lucide-waves-arrow-down', demand: 20, pumps: true, at: { wide: [6.4, 4.2], tall: [4.8, 5.6] } },
+  ],
+  lines: [
+    { id: 'supply', from: 'intake', to: 'hub', capacity: 125 },
+    { id: 'QA', from: 'hub', to: 'X1', capacity: 80, tone: 'blue', device: { kind: 'breaker', label: 'QA', rating: 63, closed: true }, via: { wide: [[2.9, 1.2]], tall: [[1.2, 2.3]] }, deviceAt: { wide: 0.68, tall: 0.66 } },
+    { id: 'S1', from: 'X1', to: 'cinema', capacity: 80, device: { kind: 'switch', label: 'S1', closed: true } },
+    { id: 'pump-feed', from: 'hub', to: 'pump', capacity: 63, tone: 'violet', via: { wide: [[2.9, 4.2]], tall: [[4.8, 2.3]] } },
+  ],
+  leak: { start: 0.1, boxes: ['X1'] },
+  hold: 4,
+  par: 600,
+  allowedTrips: 99,
+}

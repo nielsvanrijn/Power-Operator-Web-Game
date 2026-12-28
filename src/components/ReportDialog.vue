@@ -4,10 +4,12 @@ import { clock } from '../composables/clock'
 import { explainLoss } from '../composables/messages'
 import { useGame } from '../composables/useGame'
 import Fireworks from '../effects/fireworks/Fireworks.vue'
+import { numberOf } from '../levels'
 import { grade, timeOf } from '../sim/engine'
+import type { LevelDef } from '../sim/types'
 import DeskDialog from './DeskDialog.vue'
 
-defineProps<{ hasNext: boolean }>()
+const props = defineProps<{ next?: LevelDef }>()
 const emit = defineEmits<{ retry: [], next: [], leave: [] }>()
 
 const { level, state } = useGame()
@@ -16,8 +18,11 @@ const result = grade(level, state.value)
 const loss = state.value.loss && explainLoss(level, state.value.loss)
 const time = timeOf(state.value)
 
-const rows = computed(() => [
-  { done: true, text: 'Shift completed' },
+const done = level.training ? 'Training completed' : 'Shift completed'
+const onward = computed(() => props.next?.training ? 'Next training' : level.training ? 'Start the first shift' : 'Next shift')
+
+const rows = computed(() => level.training ? level.training.learned.map(text => ({ done: true, text, detail: undefined })) : [
+  { done: true, text: 'Shift completed', detail: undefined },
   { done: result.clean, text: level.allowedTrips ? `No more than ${level.allowedTrips} trip` : 'No trips or blown fuses', detail: `${state.value.trips} ${state.value.trips === 1 ? 'trip' : 'trips'}` },
   { done: result.fast, text: `Within ${clock(level.par)}`, detail: clock(time) },
 ])
@@ -27,7 +32,7 @@ const timers: ReturnType<typeof setTimeout>[] = []
 onMounted(() => {
   if (!won) return
   timers.push(setTimeout(() => fireworks.value?.trigger(undefined, { preset: 'celebrate' }), 350))
-  if (result.lamps === 3) timers.push(setTimeout(() => fireworks.value?.trigger(undefined, { preset: 'rocket' }), 1900))
+  if (result.lamps === 3 && !level.training) timers.push(setTimeout(() => fireworks.value?.trigger(undefined, { preset: 'rocket' }), 1900))
 })
 onBeforeUnmount(() => timers.forEach(clearTimeout))
 </script>
@@ -39,10 +44,10 @@ onBeforeUnmount(() => timers.forEach(clearTimeout))
         <Fireworks ref="fireworks" class="w-full">
         <div class="flex w-full items-end justify-between gap-4 rounded-t-[14px] px-5 pt-5 sm:px-7 sm:pt-7">
           <div>
-            <p class="text-xs text-muted">Shift {{ level.number }}, {{ level.title }}</p>
-            <h1 id="report-title" class="mt-0.5 text-2xl leading-8 font-medium tracking-[-0.02em] text-highlighted">Shift completed</h1>
+            <p class="text-xs text-muted">{{ numberOf(level) }}, {{ level.title }}</p>
+            <h1 id="report-title" class="mt-0.5 text-2xl leading-8 font-medium tracking-[-0.02em] text-highlighted">{{ done }}</h1>
           </div>
-          <span class="flex gap-2.5 pb-2.5" role="img" :aria-label="`${result.lamps} of 3 lamps`">
+          <span v-if="!level.training" class="flex gap-2.5 pb-2.5" role="img" :aria-label="`${result.lamps} of 3 lamps`">
             <span v-for="i in 3" :key="i" class="lamp size-3.5" :class="{ 'lamp-on': i <= result.lamps }" />
           </span>
         </div>
@@ -57,7 +62,7 @@ onBeforeUnmount(() => timers.forEach(clearTimeout))
       </ul>
     </template>
     <template v-else>
-      <p class="text-xs text-muted">Shift {{ level.number }}, {{ level.title }}</p>
+      <p class="text-xs text-muted">{{ numberOf(level) }}, {{ level.title }}</p>
       <h1 id="report-title" class="mt-0.5 flex items-center gap-2 text-2xl leading-8 font-medium tracking-[-0.02em] text-highlighted">
         <UIcon name="i-lucide-octagon-alert" class="size-6 shrink-0 text-error" />{{ loss!.title }}
       </h1>
@@ -68,8 +73,8 @@ onBeforeUnmount(() => timers.forEach(clearTimeout))
       </div>
     </template>
     <div class="mt-6 flex flex-wrap gap-2">
-      <UButton v-if="won && hasNext" label="Next shift" trailing-icon="i-lucide-arrow-right" size="lg" color="neutral" autofocus @click="emit('next')" />
-      <UButton :label="won ? 'Run it again' : 'Try again'" icon="i-lucide-rotate-ccw" size="lg" color="neutral" :variant="won && hasNext ? 'subtle' : 'solid'" :autofocus="!(won && hasNext)" @click="emit('retry')" />
+      <UButton v-if="won && next" :label="onward" trailing-icon="i-lucide-arrow-right" size="lg" color="neutral" autofocus @click="emit('next')" />
+      <UButton :label="won ? 'Run it again' : 'Try again'" icon="i-lucide-rotate-ccw" size="lg" color="neutral" :variant="won && next ? 'subtle' : 'solid'" :autofocus="!(won && next)" @click="emit('retry')" />
       <UButton label="Back to the desk" size="lg" color="neutral" variant="ghost" @click="emit('leave')" />
     </div>
   </DeskDialog>

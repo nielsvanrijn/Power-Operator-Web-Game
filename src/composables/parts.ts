@@ -17,4 +17,6 @@ export function deviceSize(kind: DeviceDef['kind']): [number, number] {
   return { breaker: [92, 46], switch: [90, 36], fuse: [88, 46] }[kind] as [number, number]
 }
 
+export const METER_SIZE = [84, 29] as const
+
 export const toneColor = (tone: Tone | undefined) => tone ? `var(--pw-${tone})` : 'var(--pw-ink)'

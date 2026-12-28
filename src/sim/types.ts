@@ -51,9 +51,9 @@ export interface LineDef {
   tone?: Tone
   /** Corners between the two ends */
   via?: Partial<PerLayout<Point[]>>
-  /** Where along the path the device sits, 0–1 */
+  /** Where the device sits on the free cable between the two parts, 0–1; halfway by default */
   deviceAt?: Partial<PerLayout<number>>
-  /** Shows a load meter on the cable at this point along the path, 0–1 */
+  /** Shows a load meter at this point of the free cable, 0–1 */
   meterAt?: Partial<PerLayout<number>>
 }
 
@@ -65,9 +65,11 @@ export interface LevelDef {
   number: number
   title: string
   tagline: string
+  /** Marks a training level, which explains itself while it is played */
+  training?: Training
   briefing: string[]
   /** The new idea of this level */
-  lesson: { title: string, text: string }
+  lesson?: { title: string, text: string }
   objectives: Objective[]
   hints: string[]
   size: PerLayout<Point>
@@ -84,6 +86,34 @@ export interface LevelDef {
   /** Trips and blown fuses that still count as clean work */
   allowedTrips: number
 }
+
+export interface Training {
+  icon: string
+  guide: GuideStep[]
+  /** Summed up once the training is done */
+  learned: string[]
+}
+
+export type PanelName = 'details' | 'order' | 'hints' | 'log' | 'load' | 'faults' | 'clock'
+
+export interface GuideStep {
+  title: string
+  text: string
+  /** What the step points at */
+  target: { part: string } | { meter: LineId } | { panel: PanelName }
+  /** Ends the step once one of these is reached; without it the clock waits for the player to read on */
+  until?: Goal[]
+  /** Leaves the step out unless this is the case */
+  when?: Goal
+}
+
+export type Goal =
+  | { kind: 'closed' | 'off' | 'tripped', line: LineId }
+  | { kind: 'turned', node: NodeId, position: number }
+  | { kind: 'fused', line: LineId, rating: number }
+  | { kind: 'selected', id: string }
+  | { kind: 'inspected' | 'repaired', node: NodeId }
+  | { kind: 'won' }
 
 export type Objective =
   | { kind: 'supply', load: NodeId }

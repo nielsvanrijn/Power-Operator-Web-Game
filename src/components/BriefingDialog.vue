@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { numberOf } from '../levels'
 import type { LevelDef } from '../sim/types'
 import DeskDialog from './DeskDialog.vue'
 
@@ -8,10 +9,10 @@ const emit = defineEmits<{ start: [], leave: [] }>()
 
 <template>
   <DeskDialog labelledby="briefing-title" @cancel="emit('leave')">
-    <p class="text-xs text-muted">Shift {{ level.number }}</p>
+    <p class="text-xs text-muted">{{ numberOf(level) }}</p>
     <h1 id="briefing-title" class="mt-0.5 text-2xl leading-8 font-medium tracking-[-0.02em] text-highlighted">{{ level.title }}</h1>
     <p v-for="p in level.briefing" :key="p" class="mt-3 text-sm/6">{{ p }}</p>
-    <div class="well mt-5 px-4 py-3">
+    <div v-if="level.lesson" class="well mt-5 px-4 py-3">
       <h2 class="panel-title">{{ level.lesson.title }}</h2>
       <p class="mt-1 text-[13px]/5.5 text-default">{{ level.lesson.text }}</p>
     </div>
