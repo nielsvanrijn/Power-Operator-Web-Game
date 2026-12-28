@@ -1,8 +1,8 @@
+import { DT, demandOf, jobNow, minuteOf, rateOf, timeOf, valueAt, within } from './clock'
 import { conducts, joined, passes, solve, SHORT_AT, type Flows } from './network'
-import type { Action, ActionResult, FuseNeed, LevelDef, LineId, LossReason, NodeId, Objective, SimState } from './types'
+import type { Action, ActionResult, FuseNeed, LevelDef, LineId, LoadDef, LossReason, NodeId, Objective, SimState } from './types'
 
-/** Seconds per step */
-export const DT = 0.1
+export { DT, timeOf }
 
 /** Protection opens at once from this multiple of its rating */
 const INSTANT = 4
@@ -24,7 +24,8 @@ const SEEP = 0.05
 
 const FUSE_TOLERANCE = 1e-6
 
-export const timeOf = (state: SimState) => state.tick * DT
+/** Seconds of warning before a crew arrives */
+const CREW_NOTICE = 10
 
 export function createState(level: LevelDef, seed = 0): SimState {
   const state: SimState = {
@@ -35,27 +36,33 @@ export function createState(level: LevelDef, seed = 0): SimState {
     selectors: {},
     loads: {},
     boxes: {},
+    stores: {},
+    feeds: {},
     lines: {},
     devices: {},
     stock: [...(level.fuseStock ?? [])].sort((a, b) => a - b),
     stable: 0,
     trips: 0,
+    waited: 0,
     events: [],
   }
   for (const n of level.nodes) {
     if (n.kind === 'source') state.sources[n.id] = { tripped: false, output: 0, heat: 0 }
     if (n.kind === 'selector') state.selectors[n.id] = n.initial
-    if (n.kind === 'load') state.loads[n.id] = { supplied: false, battery: n.battery ?? 0 }
+    if (n.kind === 'load') state.loads[n.id] = { supplied: false, battery: n.battery ?? 0, served: (n.jobs ?? []).map(() => 0), starting: 0 }
+    if (n.kind === 'store') state.stores[n.id] = { mode: 'rest', charge: n.initial }
     if (n.kind === 'box') state.boxes[n.id] = { leaking: false, water: 0, live: false, isolated: false, inspected: false, repaired: false }
   }
   for (const l of level.lines) {
     state.lines[l.id] = { flow: 0, live: false, hot: [false, false], heat: 0, damage: 0, burnt: false }
     const d = l.device
     if (d) {
-      const rating = d.kind === 'switch' ? null : d.rating
-      state.devices[l.id] = { closed: d.kind === 'fuse' ? rating !== null : d.closed, tripped: false, rating, blown: false, heat: 0 }
+      const rating = d.kind === 'breaker' || d.kind === 'fuse' ? d.rating : null
+      const closed = d.kind === 'fuse' ? rating !== null : d.kind === 'timer' ? false : d.closed
+      state.devices[l.id] = { closed, tripped: false, rating, blown: false, heat: 0, ...(d.kind === 'timer' && { from: d.from }) }
     }
   }
+  runTimers(level, state)
   settle(level, state)
   state.events = []
   return state
@@ -65,6 +72,7 @@ export function apply(level: LevelDef, state: SimState, action: Action): ActionR
   if (state.status !== 'running') return { ok: false, reason: 'The shift is over.' }
   const result = perform(level, state, action)
   if (result.ok) {
+    runTimers(level, state)
     settle(level, state)
     checkFuses(level, state)
   }
@@ -78,6 +86,7 @@ function perform(level: LevelDef, state: SimState, action: Action): ActionResult
       const device = state.devices[action.line]
       const kind = level.lines.find(l => l.id === action.line)?.device?.kind
       if (!device || kind === 'fuse') return no('Nothing to switch here.')
+      if (kind === 'timer') return no('This switch follows its clock. Move its start instead.')
       if (device.tripped) device.tripped = false
       else device.closed = !device.closed
       return { ok: true }
@@ -116,6 +125,23 @@ function perform(level: LevelDef, state: SimState, action: Action): ActionResult
       state.events.push({ type: 'repaired', node: action.node })
       return { ok: true }
     }
+    case 'mode': {
+      const store = state.stores[action.node]
+      if (!store) return no('This is not a battery bank.')
+      store.mode = action.mode
+      return { ok: true }
+    }
+    case 'program': {
+      const device = state.devices[action.line]
+      const timer = level.lines.find(l => l.id === action.line)?.device
+      if (!device || timer?.kind !== 'timer') return no('This is not a timer.')
+      const now = minuteOf(level, state)
+      if (device.from! <= now && state.tick > 0) return no(`${timer.label} has already started.`)
+      if (action.from < timer.within[0] || action.from + timer.minutes > timer.within[1]) return no('That is outside the time the customer gave.')
+      if (action.from < now) return no('That time has passed.')
+      device.from = action.from
+      return { ok: true }
+    }
     case 'reset-source': {
       const source = state.sources[action.node]
       if (!source?.tripped) return no('This source is running.')
@@ -138,14 +164,82 @@ export function repairBlocker(box: SimState['boxes'][string] | undefined): strin
 export function step(level: LevelDef, state: SimState): void {
   if (state.status !== 'running') return
   state.tick++
+  announce(level, state)
+  runTimers(level, state)
   leak(level, state)
   settle(level, state)
   heatUp(level, state)
   settle(level, state)
   drainBatteries(level, state)
+  passTime(level, state, DT)
   checkFuses(level, state)
   judge(level, state)
 }
+
+/** Reports what the clock brings in this step */
+function announce(level: LevelDef, state: SimState) {
+  if (!level.clock) return
+  const now = minuteOf(level, state)
+  const before = now - DT * rateOf(level)
+  const reached = (minute: number) => before < minute - 1e-6 && minute - 1e-6 <= now
+  for (const n of level.nodes) {
+    if (n.kind === 'load' && n.jobs?.some(j => reached(j.from))) state.events.push({ type: 'arrived', node: n.id })
+    if (n.kind === 'earth' && n.during) {
+      if (reached(n.during[0] - CREW_NOTICE * rateOf(level))) state.events.push({ type: 'crew-soon', node: n.id })
+      if (reached(n.during[0])) state.events.push({ type: 'crew-in', node: n.id })
+      if (reached(n.during[1])) state.events.push({ type: 'crew-out', node: n.id })
+    }
+    const step = 'profile' in n && n.profile?.find(([from]) => reached(from))
+    if (step) state.events.push({ type: 'changed', node: n.id, amps: step[1] })
+  }
+}
+
+function runTimers(level: LevelDef, state: SimState) {
+  const now = minuteOf(level, state)
+  for (const l of level.lines) {
+    if (l.device?.kind !== 'timer') continue
+    const device = state.devices[l.id]!
+    const closed = within([device.from!, device.from! + l.device.minutes], now)
+    if (closed !== device.closed) state.events.push({ type: 'timer', line: l.id })
+    device.closed = closed
+  }
+}
+
+/** Jobs, motors and battery banks move on */
+function passTime(level: LevelDef, state: SimState, seconds: number) {
+  const now = minuteOf(level, state)
+  const minutes = seconds * rateOf(level)
+  for (const n of level.nodes) {
+    if (n.kind === 'store') {
+      const store = state.stores[n.id]!
+      const before = store.charge
+      store.charge = Math.min(n.capacity, Math.max(0, before - state.feeds[n.id]! * minutes / 60))
+      if (before < n.capacity && store.charge === n.capacity) state.events.push({ type: 'full', node: n.id })
+      if (before > 0 && store.charge === 0) state.events.push({ type: 'empty', node: n.id })
+    }
+    if (n.kind !== 'load') continue
+    const load = state.loads[n.id]!
+    load.starting = Math.max(0, load.starting - seconds)
+    const i = jobNow(n, state, now)
+    const waits = n.jobs ? i >= 0 : demandOf(level, state, n) > 0
+    if (waits && !load.supplied) state.waited += minutes
+    if (i < 0) continue
+    const job = n.jobs![i]!
+    if (load.supplied) load.served[i]! += minutes
+    // A timer that starts with the shift misses the first step
+    if (load.served[i]! >= job.minutes - minutes - 1e-3) {
+      load.served[i] = job.minutes
+      state.events.push({ type: 'served', node: n.id })
+      if (jobsOf(level).every(l => jobsDone(l, state))) state.readyAt = now
+    }
+    else if (job.minutes - load.served[i]! > job.to - now + 1e-3) {
+      lose(state, { kind: 'missed', load: n.id })
+    }
+  }
+}
+
+const jobsOf = (level: LevelDef) => level.nodes.filter((n): n is LoadDef => n.kind === 'load' && !!n.jobs)
+const jobsDone = (load: LoadDef, state: SimState) => load.jobs!.every((j, i) => state.loads[load.id]!.served[i]! >= j.minutes)
 
 /** Works out the currents and lets protection clear every short, without time passing */
 function settle(level: LevelDef, state: SimState) {
@@ -167,7 +261,25 @@ function settle(level: LevelDef, state: SimState) {
     }
     flows = solve(level, state)
   }
+  if (startMotors(level, state, flows)) flows = solve(level, state)
   write(level, state, flows)
+}
+
+/** A motor that just got power draws its starting current from the first moment */
+function startMotors(level: LevelDef, state: SimState, flows: Flows): boolean {
+  let any = false
+  for (const n of level.nodes) {
+    if (n.kind !== 'load' || !n.motor) continue
+    const load = state.loads[n.id]!
+    const on = flows.live.has(n.id)
+    if (on && !load.supplied) {
+      load.starting = n.motor.seconds
+      state.events.push({ type: 'starting', node: n.id })
+      any = true
+    }
+    if (!on) load.starting = 0
+  }
+  return any
 }
 
 /** The protection that is furthest over its rating; among equals the one nearest the fault */
@@ -226,10 +338,13 @@ function write(level: LevelDef, state: SimState, flows: Flows) {
   }
   for (const n of level.nodes) {
     if (n.kind === 'source') state.sources[n.id]!.output = flows.sources[n.id]!
+    if (n.kind === 'renewable' || n.kind === 'store') state.feeds[n.id] = flows.feeds[n.id] ?? 0
     if (n.kind === 'load') {
       const load = state.loads[n.id]!
       const supplied = flows.live.has(n.id)
-      if (supplied !== load.supplied) state.events.push({ type: supplied ? 'supplied' : 'lost-supply', node: n.id })
+      // A customer that is done has nothing to lose
+      if (supplied && !load.supplied) state.events.push({ type: 'supplied', node: n.id })
+      else if (load.supplied && !supplied && demandOf(level, state, n) > 0) state.events.push({ type: 'lost-supply', node: n.id })
       load.supplied = supplied
     }
     if (n.kind === 'box') {
@@ -333,9 +448,10 @@ function lose(state: SimState, reason: LossReason) {
   state.events.push({ type: 'lost', reason })
 }
 
-export function objectiveMet(state: SimState, objective: Objective): boolean {
+export function objectiveMet(level: LevelDef, state: SimState, objective: Objective): boolean {
   switch (objective.kind) {
     case 'supply': return state.loads[objective.load]!.supplied
+    case 'jobs': return jobsDone(level.nodes.find((n): n is LoadDef => n.id === objective.load)!, state)
     case 'repair': return Object.values(state.boxes).some(b => b.repaired)
     case 'in-service': return Object.values(state.boxes).every(b => b.live && !b.leaking)
   }
@@ -359,7 +475,7 @@ export function oversized(level: LevelDef, state: SimState, id: LineId): boolean
 }
 
 export function inOrder(level: LevelDef, state: SimState): boolean {
-  return level.objectives.every(o => objectiveMet(state, o))
+  return level.objectives.every(o => objectiveMet(level, state, o))
     && !overloaded(level, state)
     && !level.lines.some(l => oversized(level, state, l.id))
 }
@@ -367,7 +483,8 @@ export function inOrder(level: LevelDef, state: SimState): boolean {
 function judge(level: LevelDef, state: SimState) {
   if (state.status !== 'running') return
   state.stable = inOrder(level, state) ? state.stable + DT : 0
-  if (state.stable >= level.hold - DT / 2) {
+  const over = !level.clock || minuteOf(level, state) >= level.clock.end
+  if (over && state.stable >= level.hold - DT / 2) {
     state.status = 'won'
     state.events.push({ type: 'won' })
   }
@@ -377,8 +494,54 @@ export interface Grade { lamps: 1 | 2 | 3, clean: boolean, fast: boolean }
 
 export function grade(level: LevelDef, state: SimState): Grade {
   const clean = state.trips <= level.allowedTrips
-  const fast = timeOf(state) <= level.par
+  const { waiting, ready } = level.clock ?? {}
+  const fast = waiting !== undefined
+    ? state.waited <= waiting + 1e-3
+    : ready !== undefined ? (state.readyAt ?? Infinity) <= ready : timeOf(state) <= level.par
   return { lamps: (1 + Number(clean) + Number(fast)) as Grade['lamps'], clean, fast }
 }
 
-export { SHORT_AT }
+export interface LoadSegment {
+  line: LineId
+  amps: number
+  /** Load against the tighter of cable and protection */
+  ratio: number
+  /** In seconds */
+  start: number
+  /** Left out while it lasts */
+  end?: number
+}
+
+/** Steps to look ahead at a time */
+const STRIDE = 5
+
+/** What the watched lines will carry if nobody touches the board. Works on `state` itself, so hand it a copy */
+export function forecast(level: LevelDef, state: SimState, lines: LineId[]): LoadSegment[] {
+  if (!level.clock) return []
+  const segments: LoadSegment[] = []
+  const open = new Map<LineId, LoadSegment>()
+  const note = () => {
+    for (const line of lines) {
+      const amps = Math.round(Math.abs(state.lines[line]!.flow))
+      const last = open.get(line)
+      if (last?.amps === amps) continue
+      if (last) last.end = timeOf(state)
+      const next = { line, amps, ratio: lineRatio(level, state, line), start: timeOf(state) }
+      open.set(line, next)
+      if (amps) segments.push(next)
+    }
+  }
+  note()
+  while (minuteOf(level, state) < level.clock.end) {
+    state.tick += STRIDE
+    runTimers(level, state)
+    const flows = solve(level, state)
+    write(level, state, startMotors(level, state, flows) ? solve(level, state) : flows)
+    passTime(level, state, STRIDE * DT)
+    note()
+  }
+  open.forEach(s => (s.end = timeOf(state)))
+  return segments
+}
+
+export { SHORT_AT, valueAt }

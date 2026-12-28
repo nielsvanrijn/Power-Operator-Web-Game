@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
+import { minutesLabel, timeOfDay } from '../composables/clock'
+import { loadStatus } from '../composables/plan'
+import { minuteOf } from '../sim/clock'
 import { useGame, useGameEvent } from '../composables/useGame'
 import { leaves } from '../composables/geometry'
 import ElectricSparks from '../effects/electric-sparks/ElectricSparks.vue'
 import type { SparksPreset } from '../effects/electric-sparks/useSparks'
 import WaterSplash from '../effects/water-splash/WaterSplash.vue'
 import { lineRatio, oversized } from '../sim/engine'
-import type { LayoutName, LineDef, NodeDef } from '../sim/types'
+import type { LayoutName, LineDef, NodeDef, StoreMode } from '../sim/types'
 import DeviceChip from './DeviceChip.vue'
 import NodeCard from './NodeCard.vue'
 
@@ -21,6 +24,10 @@ const id = computed(() => (props.node ?? props.line)!.id)
 const kind = computed(() => props.node ? 'node' as const : 'line' as const)
 const device = computed(() => props.line && state.value.devices[props.line.id])
 const flow = computed(() => props.line ? Math.abs(state.value.lines[props.line.id]!.flow) : 0)
+const over = computed(() => {
+  const def = props.line?.device
+  return def?.kind === 'timer' && minuteOf(level, state.value) >= device.value!.from! + def.minutes
+})
 const isSelected = computed(() => selected.value?.kind === kind.value && selected.value.id === id.value)
 
 const label = computed(() => {
@@ -29,6 +36,7 @@ const label = computed(() => {
     const def = props.line.device!
     const d = device.value!
     if (def.kind === 'switch') return `Switch ${def.label}, ${d.closed ? 'closed' : 'open'}`
+    if (def.kind === 'timer') return `Timer ${def.label}, ${over.value ? 'done, started' : d.closed ? 'closed, started' : 'open, starts'} at ${timeOfDay(d.from!)} for ${minutesLabel(def.minutes)}`
     if (def.kind === 'breaker') return `Breaker ${def.label}, ${d.tripped ? 'tripped' : d.closed ? 'on' : 'off'}, ${Math.round(flow.value)} of ${def.rating} amps`
     return `Fuse holder ${def.label}, ${d.rating === null ? 'empty' : d.blown ? 'blown' : `${d.rating} amp fuse`}, cable takes ${props.line.capacity} amps. Choose a fuse`
   }
@@ -36,15 +44,19 @@ const label = computed(() => {
   switch (n.kind) {
     case 'source': return `${n.label}, source, ${s.sources[n.id]!.tripped ? 'tripped' : `${Math.round(s.sources[n.id]!.output)} of ${n.capacity} amps`}`
     case 'selector': return `Junction ${n.label}, set to ${n.portLabels[s.selectors[n.id]!]}. Press to turn`
-    case 'load': return `${n.label}, needs ${n.demand} amps, ${s.loads[n.id]!.supplied ? 'has power' : 'no power'}`
+    case 'load': return n.jobs || n.profile ? `${n.label}, ${loadStatus(level, s, n).text}` : `${n.label}, needs ${n.demand} amps, ${s.loads[n.id]!.supplied ? 'has power' : 'no power'}`
     case 'box': {
       const b = s.boxes[n.id]!
       return `${n.label}, ${b.live ? 'live' : b.isolated ? 'isolated' : 'dead'}${b.inspected ? b.leaking ? ', leaking' : ', sound' : ''}. Open for inspection and repair`
     }
-    case 'earth': return `${n.label}, earthed work site, keep it dead`
+    case 'earth': return n.during ? `${n.label}, needs a dead cable from ${timeOfDay(n.during[0])} to ${timeOfDay(n.during[1])}` : `${n.label}, earthed work site, keep it dead`
+    case 'renewable': return `${n.label}, gives ${Math.round(s.feeds[n.id]!)} amps`
+    case 'store': return `${n.label}, ${Math.round(s.stores[n.id]!.charge / n.capacity * 100)} percent full, set to ${s.stores[n.id]!.mode}. Press to change`
     default: return `Busbar ${n.label}`
   }
 })
+
+const NEXT_MODE: Record<StoreMode, StoreMode> = { rest: 'charge', charge: 'supply', supply: 'rest' }
 
 const spark = (preset: SparksPreset, intensity: number, color?: string, at?: { x: number, y: number }) => sparks.value?.trigger(at, { preset, intensity, color })
 const later = new Set<ReturnType<typeof setTimeout>>()
@@ -59,7 +71,7 @@ function after(seconds: number, run: () => void) {
 function press(e: MouseEvent) {
   select({ kind: kind.value, id: id.value })
   const def = props.line?.device
-  if (def && def.kind !== 'fuse') {
+  if (def && def.kind !== 'fuse' && def.kind !== 'timer') {
     const carried = flow.value > 0
     act({ type: 'toggle', line: props.line!.id })
     const d = device.value!
@@ -76,6 +88,11 @@ function press(e: MouseEvent) {
   else if (props.node?.kind === 'selector') {
     const n = props.node
     act({ type: 'select', node: n.id, position: (state.value.selectors[n.id]! + 1) % n.ports.length })
+  }
+  else if (props.node?.kind === 'store') {
+    const { mode } = state.value.stores[props.node.id]!
+    act({ type: 'mode', node: props.node.id, mode: NEXT_MODE[mode] })
+    if (state.value.feeds[props.node.id]) spark('zap', 0.9, 'var(--pw-lime)')
   }
   // Enter and Space arrive as a click without a pointer
   else if (e.detail === 0 && (def || props.node?.kind === 'box')) emit('inspect')
@@ -95,6 +112,9 @@ useGameEvent((e) => {
   // An unopened box keeps its secret; the breaker shows the arc instead
   if (e.type === 'short' && (props.node?.kind === 'earth' || state.value.boxes[props.node!.id]?.inspected))
     sparks.value?.trigger(undefined, { preset: 'trace', color: 'var(--ui-error)', intensity: 1.4 })
+  if (e.type === 'starting') spark('burst', 0.9, 'var(--ui-warning)')
+  if (e.type === 'served') spark('trace', 0.8, 'var(--ui-success)')
+  if (e.type === 'timer' && device.value!.closed) spark('tick', 1)
   if (e.type === 'repaired') sparks.value?.trigger(undefined, { preset: 'trace', intensity: 0.7 })
 })
 
@@ -171,10 +191,10 @@ onBeforeUnmount(() => {
         :data-part="id"
         :data-selected="isSelected"
         :aria-label="label"
-        :aria-pressed="line && line.device!.kind !== 'fuse' ? device!.closed : undefined"
+        :aria-pressed="line && line.device!.kind !== 'fuse' && line.device!.kind !== 'timer' ? device!.closed : undefined"
         @click="press"
       >
-        <DeviceChip v-if="line" :def="line.device!" :device="device!" :load="flow" :live="state.lines[line.id]!.live" :oversized="oversized(level, state, line.id)" :color="color" />
+        <DeviceChip v-if="line" :def="line.device!" :device="device!" :load="flow" :live="state.lines[line.id]!.live" :oversized="oversized(level, state, line.id)" :color="color" :over="over" />
         <NodeCard v-else :node="node!" :layout="layout" :color="color" />
       </button>
     </component>

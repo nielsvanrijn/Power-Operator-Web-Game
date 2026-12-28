@@ -1,3 +1,4 @@
+import { demandOf, minuteOf, valueAt, within } from './clock'
 import type { LevelDef, LineId, NodeId, SimState } from './types'
 
 /** Driving potential of a short; far above anything loads can cause */
@@ -9,6 +10,8 @@ const EARTH_ADMITTANCE = 10
 export interface Flows {
   lines: Record<LineId, number>
   sources: Record<NodeId, number>
+  /** What renewables and stores feed in; negative while charging */
+  feeds: Record<NodeId, number>
   live: Set<NodeId>
   /** Nodes that are shorted to earth and energised */
   shorted: Set<NodeId>
@@ -38,7 +41,7 @@ export const SHORT_AT = 0.6
 
 function isEarthed(level: LevelDef, state: SimState, id: NodeId) {
   const node = level.nodes.find(n => n.id === id)!
-  return node.kind === 'earth' || (node.kind === 'box' && state.boxes[id]!.water >= SHORT_AT)
+  return (node.kind === 'earth' && (!node.during || within(node.during, minuteOf(level, state)))) || (node.kind === 'box' && state.boxes[id]!.water >= SHORT_AT)
 }
 
 /** Steady-state currents: a linear network with loads as fixed draws and shorts as ties to earth */
@@ -51,12 +54,20 @@ export function solve(level: LevelDef, state: SimState): Flows {
   }
 
   const live = new Set<NodeId>()
-  const queue = level.nodes.filter(n => n.kind === 'source' && !state.sources[n.id]!.tripped).map(n => n.id)
-  while (queue.length) {
-    const id = queue.pop()!
-    if (live.has(id)) continue
-    live.add(id)
-    queue.push(...neighbours.get(id)!)
+  const drawn: Record<NodeId, number> = {}
+  const feeds: Record<NodeId, number> = {}
+  for (const source of level.nodes) {
+    if (source.kind !== 'source' || state.sources[source.id]!.tripped || live.has(source.id)) continue
+    const island: NodeId[] = []
+    const queue = [source.id]
+    while (queue.length) {
+      const id = queue.pop()!
+      if (live.has(id)) continue
+      live.add(id)
+      island.push(id)
+      queue.push(...neighbours.get(id)!)
+    }
+    balance(level, state, island, drawn, feeds)
   }
 
   const nodes = level.nodes.filter(n => live.has(n.id))
@@ -75,7 +86,7 @@ export function solve(level: LevelDef, state: SimState): Flows {
   }
   nodes.forEach((n, i) => {
     if (n.kind === 'source' && !state.sources[n.id]!.tripped) a[i]![i]! += SOURCE_ADMITTANCE
-    if (n.kind === 'load') a[i]![size]! -= n.demand
+    a[i]![size]! += (feeds[n.id] ?? 0) - (drawn[n.id] ?? 0)
     if (shorted.has(n.id)) {
       a[i]![i]! += EARTH_ADMITTANCE
       a[i]![size]! -= EARTH_ADMITTANCE * FAULT_POTENTIAL
@@ -91,9 +102,29 @@ export function solve(level: LevelDef, state: SimState): Flows {
     })),
     sources: Object.fromEntries(level.nodes.filter(n => n.kind === 'source').map(n =>
       [n.id, live.has(n.id) && !state.sources[n.id]!.tripped ? tidy(-SOURCE_ADMITTANCE * at(n.id)) : 0])),
+    feeds: Object.fromEntries(Object.entries(feeds).map(([id, v]) => [id, tidy(v)])),
     live,
     shorted,
   }
+}
+
+/** What an island draws, and what is fed into it besides its sources, never more than it uses */
+function balance(level: LevelDef, state: SimState, island: NodeId[], drawn: Record<NodeId, number>, feeds: Record<NodeId, number>) {
+  let demand = 0
+  let offered = 0
+  for (const n of level.nodes) {
+    if (!island.includes(n.id)) continue
+    if (n.kind === 'load') demand += drawn[n.id] = demandOf(level, state, n)
+    if (n.kind === 'renewable') offered += feeds[n.id] = valueAt(n.profile, minuteOf(level, state))
+    if (n.kind === 'store') {
+      const { mode, charge } = state.stores[n.id]!
+      feeds[n.id] = mode === 'charge' && charge < n.capacity ? -n.charging : mode === 'supply' && charge > 0 ? n.supply : 0
+      if (feeds[n.id]! < 0) demand -= feeds[n.id]!
+      else offered += feeds[n.id]!
+    }
+  }
+  if (offered <= demand) return
+  for (const id of island) if (feeds[id]! > 0) feeds[id]! *= demand / offered
 }
 
 /** Drops floating-point dust, so equal situations compare equal */

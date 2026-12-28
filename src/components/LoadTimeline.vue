@@ -1,20 +1,22 @@
 <script setup lang="ts">
 import { useElementSize } from '@vueuse/core'
 import { computed, useId, useTemplateRef } from 'vue'
-import { clock } from '../composables/clock'
+import { stamp } from '../composables/clock'
 import { watchedLines, type LoadSegment } from '../composables/loadHistory'
 import { toneColor } from '../composables/parts'
 import { useGame } from '../composables/useGame'
 import { lineRatio, timeOf } from '../sim/engine'
+import { secondsAt } from '../sim/clock'
 import { traceFeeds } from '../sim/feed'
+import DayPlan from './DayPlan.vue'
 
-const { level, state, loads, trips } = useGame()
+const { level, state, loads, trips, outlook } = useGame()
 
 const AXIS = 22
 const RADIUS = 4
 /** Seconds the axis shows; it doubles once the shift runs past it */
 const FIRST_SPAN = 30
-const TICKS = [5, 10, 15, 30, 60, 120, 300]
+const TICKS = level.clock ? [15, 30, 60, 120].map(m => m / level.clock!.rate) : [5, 10, 15, 30, 60, 120, 300]
 
 const uid = useId()
 const chart = useTemplateRef<HTMLElement>('chart')
@@ -22,12 +24,13 @@ const { width } = useElementSize(chart)
 
 const feeds = traceFeeds(level).lines
 const lines = watchedLines(level)
-const rowHeight = lines.length > 3 ? 27 : 38
+const rowHeight = level.clock || lines.length > 3 ? 27 : 38
 /** Height of the line at 100 % load; an overload rises above it */
 const full = rowHeight * 0.62
 
 const now = computed(() => timeOf(state.value))
 const span = computed(() => {
+  if (level.clock) return secondsAt(level, level.clock.end)
   let s = FIRST_SPAN
   while (s < now.value * 1.05) s *= 2
   return s
@@ -36,7 +39,7 @@ const x = (t: number) => t / span.value * width.value
 const base = (row: number) => (row + 1) * rowHeight - 3
 const height = lines.length * rowHeight
 const ticks = computed(() => {
-  const step = TICKS.find(s => x(s) >= 70) ?? TICKS.at(-1)!
+  const step = TICKS.find(s => x(s) >= (level.clock ? 52 : 70)) ?? TICKS.at(-1)!
   return Array.from({ length: Math.floor(span.value / step) + 1 }, (_, i) => i * step)
 })
 
@@ -81,15 +84,23 @@ const drawn = computed(() => rows.value.flatMap((r) => {
     }
   })
 }))
+/** What is still to come, from now on */
+const ahead = computed(() => outlook.value.flatMap((s) => {
+  const row = lines.findIndex(l => l.id === s.line)
+  const [x0, x1] = [x(Math.max(s.start, now.value)), x(s.end!)]
+  const top = base(row) - Math.min(1.3, s.ratio) * full
+  return x1 > x0 && s.start > -1 ? [{ key: `${s.line}@${s.start}`, x0, x1, top, bottom: base(row), over: s.ratio > 1.000001, color: rows.value[row]!.color }] : []
+}))
 const marks = computed(() => trips.value.map(t => ({ ...t, row: lines.findIndex(l => l.id === t.line) })).filter(t => t.row >= 0))
 </script>
 
 <template>
   <section class="panel px-4 pt-3 pb-2" :aria-labelledby="`${uid}-t`">
     <header class="mb-1.5 flex items-center gap-3">
-      <h2 :id="`${uid}-t`" class="panel-title">Load</h2>
-      <span class="text-xs text-muted">against the limit of each cable and its protection</span>
+      <h2 :id="`${uid}-t`" class="panel-title shrink-0">{{ level.clock ? 'Day plan' : 'Load' }}</h2>
+      <span class="text-xs text-muted">{{ level.clock ? 'and what each breaker will carry if the board stays as it is' : 'against the limit of each cable and its protection' }}</span>
     </header>
+    <DayPlan v-if="level.clock" :width="width" :x="x" />
     <div class="timeline grid">
       <ul class="pr-3">
         <li v-for="r in rows" :key="r.id" class="flex items-center gap-2 text-xs whitespace-nowrap tabular-nums" :style="{ height: `${rowHeight}px` }">
@@ -114,6 +125,10 @@ const marks = computed(() => trips.value.map(t => ({ ...t, row: lines.findIndex(
             <path :d="`M0 ${base(r.i)}H${width}`" class="timeline-base" />
             <path :d="`M0 ${base(r.i) - full}H${width}`" class="timeline-limit" />
           </g>
+          <g v-for="a in ahead" :key="a.key" class="timeline-ahead" :data-over="a.over || undefined">
+            <rect :x="a.x0" :y="a.top" :width="a.x1 - a.x0" :height="a.bottom - a.top" :fill="a.over ? `url(#${uid}-over)` : a.color" />
+            <path :d="`M${a.x0} ${a.top}H${a.x1}`" :style="{ stroke: a.over ? 'var(--ui-warning)' : a.color }" />
+          </g>
           <g v-for="d in drawn" :key="d.key">
             <path :d="d.area" :fill="d.over ? `url(#${uid}-over)` : `url(#${uid}-g${d.row})`" />
             <path :d="d.line" fill="none" stroke-width="1.5" stroke-linecap="round" :style="{ stroke: d.color }" />
@@ -131,8 +146,8 @@ const marks = computed(() => trips.value.map(t => ({ ...t, row: lines.findIndex(
           class="absolute text-[11px] leading-4 text-dimmed tabular-nums"
           :class="t > 0 && '-translate-x-1/2'"
           :style="{ left: `${x(t)}px`, top: `${height + 5}px`, opacity: Math.abs(x(t) - x(now)) > (t ? 36 : 46) && x(t) < width - 8 ? 1 : 0 }"
-        >{{ clock(t) }}</span>
-        <span class="timeline-pill absolute rounded-[5px] px-1.5 text-[11px] leading-[18px] font-medium tabular-nums" :style="{ left: `${Math.max(0, x(now) - 17)}px`, top: `${height + 4}px` }">{{ clock(now) }}</span>
+        >{{ stamp(level, t) }}</span>
+        <span class="timeline-pill absolute rounded-[5px] px-1.5 text-[11px] leading-[18px] font-medium tabular-nums" :style="{ left: `${Math.max(0, x(now) - 17)}px`, top: `${height + 4}px` }">{{ stamp(level, now) }}</span>
       </div>
     </div>
   </section>
@@ -143,6 +158,9 @@ const marks = computed(() => trips.value.map(t => ({ ...t, row: lines.findIndex(
 .timeline-tick { stroke: rgb(255 255 255 / 0.05); }
 .timeline-base { stroke: rgb(255 255 255 / 0.13); }
 .timeline-limit { stroke: rgb(255 255 255 / 0.28); stroke-dasharray: 2 4; }
+.timeline-ahead rect { opacity: 0.12; }
+.timeline-ahead[data-over] rect { opacity: 0.6; }
+.timeline-ahead path { fill: none; stroke-width: 1.5; stroke-dasharray: 3 3; stroke-opacity: 0.75; }
 .timeline-mark { stroke: var(--ui-error); stroke-width: 1.75; stroke-linecap: round; fill: none; }
 .timeline-now { stroke: color-mix(in srgb, var(--ui-primary) 55%, transparent); }
 .timeline-pill { color: #8fb8ff; background: color-mix(in srgb, var(--ui-primary) 16%, var(--pw-card)); }

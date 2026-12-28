@@ -19,4 +19,4 @@ pnpm build
 
 The interface adapts components from `ui-vue`; see [THIRD-PARTY.md](THIRD-PARTY.md).
 
-Keyboard: arrow keys move over the board, Enter operates a part, P pauses, M turns the sound on or off.
+Keyboard: arrow keys move over the board, Enter operates a part, P pauses, M turns the sound on or off. On a timer in the day plan the left and right arrows move its start by a quarter of an hour, with Shift by an hour.

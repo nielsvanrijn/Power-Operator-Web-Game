@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { timeOfDay } from '../composables/clock'
 import { deviceSize } from '../composables/parts'
 import type { DeviceDef, DeviceState } from '../sim/types'
 
-const props = defineProps<{ def: DeviceDef, device: DeviceState, load: number, live: boolean, oversized: boolean, color: string }>()
+const props = defineProps<{ def: DeviceDef, device: DeviceState, load: number, live: boolean, oversized: boolean, color: string, over?: boolean }>()
 
 const size = computed(() => deviceSize(props.def.kind))
 const rating = computed(() => props.def.kind === 'breaker' ? props.def.rating : props.device.rating)
@@ -36,6 +37,17 @@ const status = computed<{ text: string, tone?: 'bad' | 'warn' }>(() => {
       <span class="min-w-0 flex-1 text-left leading-[13px]">
         <span class="block text-xs leading-[14px] font-medium text-highlighted">{{ def.label }}</span>
         <span class="block text-[11px] leading-[13px]" :class="device.closed ? 'text-default' : 'text-muted'">{{ device.closed ? 'Closed' : 'Open' }}</span>
+      </span>
+    </template>
+
+    <template v-else-if="def.kind === 'timer'">
+      <svg class="dial size-5 shrink-0" viewBox="0 0 20 20" aria-hidden="true" :data-on="device.closed || undefined" :style="{ '--c': device.closed ? color : undefined }">
+        <circle cx="10" cy="10" r="8.25" class="dial-ring" />
+        <path d="M10 5.5V10l3 2" class="dial-hands" />
+      </svg>
+      <span class="min-w-0 flex-1 text-left whitespace-nowrap">
+        <span class="block text-xs leading-[15px] font-medium text-highlighted">{{ def.label }}</span>
+        <span class="block text-[11px] leading-[14px] tabular-nums" :class="device.closed ? 'text-default' : 'text-muted'">{{ device.closed ? `To ${timeOfDay(device.from! + def.minutes)}` : over ? 'Done' : `At ${timeOfDay(device.from!)}` }}</span>
       </span>
     </template>
 
@@ -109,6 +121,11 @@ const status = computed<{ text: string, tone?: 'bad' | 'warn' }>(() => {
 }
 .contact-open { rotate: -32deg; }
 .contact-end { fill: var(--pw-box); stroke: var(--c); stroke-width: 1.5; }
+
+.dial { --c: var(--ui-text-muted); }
+.dial-ring { fill: rgb(255 255 255 / 0.05); stroke: var(--c); stroke-width: 1.5; }
+.dial[data-on] .dial-ring { fill: color-mix(in srgb, var(--c) 25%, transparent); }
+.dial-hands { fill: none; stroke: #fff; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
 .cartridge-body { fill: rgb(255 255 255 / 0.07); stroke: rgb(255 255 255 / 0.4); }
 .cartridge-wire { fill: none; stroke: #fff; stroke-width: 1.5; stroke-linecap: round; }

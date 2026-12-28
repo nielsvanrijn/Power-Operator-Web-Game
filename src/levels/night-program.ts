@@ -1,0 +1,60 @@
+import type { LevelDef } from '../sim/types'
+import { at } from './time'
+
+export const nightProgram: LevelDef = {
+  id: 'night-program',
+  number: 8,
+  title: 'Night Program',
+  tagline: 'Four jobs, one night, and the clock does the switching',
+  briefing: [
+    'Four customers want their power tonight, and none of them cares exactly when. Their timers do the switching, so all your work is done before the night begins.',
+    'Drag the bars in the plan. Below them you see what each feeder will carry. Once it all fits, start the night and watch.',
+  ],
+  lesson: {
+    title: 'Moving the load',
+    text: 'A timer closes at its start and opens when the job is done. Wind comes up after one, and eases the intake while it lasts. Put the big jobs where there is room.',
+  },
+  clock: { start: at(22), end: at(30, 30), rate: 5, ready: at(29) },
+  planFirst: true,
+  objectives: [
+    { kind: 'jobs', load: 'ferry' },
+    { kind: 'jobs', load: 'cold-store' },
+    { kind: 'jobs', load: 'irrigation' },
+    { kind: 'jobs', load: 'buses' },
+    { kind: 'supply', load: 'town' },
+  ],
+  hints: [
+    'Two jobs on the same feeder never fit together. Put them one after the other.',
+    'The ferry and the buses are the biggest. Together they only fit the intake while the wind blows hard, from 01:00 to 04:00.',
+    'For the third lamp everything has to be done by 05:00. Start with the cold store at 22:00.',
+  ],
+  size: { wide: [12, 7], tall: [6, 12.9] },
+  nodes: [
+    { id: 'intake', kind: 'source', label: 'Intake', capacity: 90, at: { wide: [0.95, 3.5], tall: [2.6, 0.7] } },
+    { id: 'hub', kind: 'bus', label: 'Hub', at: { wide: [4.4, 3.5], tall: [2.6, 2.5] } },
+    { id: 'bus-c', kind: 'bus', label: 'C', at: { wide: [4.4, 5], tall: [4.9, 2.5] } },
+    { id: 'wind', kind: 'renewable', label: 'Wind farm', icon: 'i-lucide-wind', profile: [[at(22), 0], [at(25), 30], [at(28), 10]], at: { wide: [2.5, 5], tall: [4.9, 1.0] } },
+    { id: 'bus-a', kind: 'bus', label: 'A', at: { wide: [7.1, 2], tall: [1.12, 6.3] } },
+    { id: 'bus-b', kind: 'bus', label: 'B', at: { wide: [7.1, 5], tall: [4.9, 6.3] } },
+    { id: 'town', kind: 'load', label: 'Town', icon: 'i-lucide-building-2', demand: 40, profile: [[at(22), 40], [at(24), 25], [at(29, 30), 50]], at: { wide: [10.87, 3.5], tall: [2.6, 3.85] } },
+    { id: 'ferry', kind: 'load', label: 'Ferry', icon: 'i-lucide-ship', demand: 50, jobs: [{ from: at(22, 30), to: at(29), minutes: 150 }], at: { wide: [10.87, 0.7], tall: [1.12, 8.7] } },
+    { id: 'cold-store', kind: 'load', label: 'Cold store', icon: 'i-lucide-snowflake', demand: 30, jobs: [{ from: at(22), to: at(30), minutes: 180 }], at: { wide: [10.87, 2], tall: [1.12, 12] } },
+    { id: 'buses', kind: 'load', label: 'Bus depot', icon: 'i-lucide-bus', demand: 45, jobs: [{ from: at(23), to: at(30), minutes: 180 }], at: { wide: [10.87, 5], tall: [4.9, 8.7] } },
+    { id: 'irrigation', kind: 'load', label: 'Irrigation', icon: 'i-lucide-sprout', demand: 35, jobs: [{ from: at(24), to: at(29, 30), minutes: 120 }], at: { wide: [10.87, 6.4], tall: [4.9, 12] } },
+  ],
+  lines: [
+    { id: 'main', from: 'intake', to: 'hub', capacity: 125, device: { kind: 'breaker', label: 'Main', rating: 90, closed: true }, deviceAt: { wide: 0.5 } },
+    { id: 'hub-c', from: 'hub', to: 'bus-c', capacity: 125 },
+    { id: 'wind-feed', from: 'wind', to: 'bus-c', capacity: 63 },
+    { id: 'town-feed', from: 'hub', to: 'town', capacity: 63 },
+    { id: 'QA', from: 'hub', to: 'bus-a', capacity: 80, tone: 'blue', device: { kind: 'breaker', label: 'QA', rating: 63, closed: true }, via: { wide: [[4.4, 2]], tall: [[1.12, 2.5]] }, deviceAt: { wide: 0.66, tall: 0.78 } },
+    { id: 'QB', from: 'bus-c', to: 'bus-b', capacity: 80, tone: 'violet', device: { kind: 'breaker', label: 'QB', rating: 63, closed: true } },
+    { id: 'T1', from: 'bus-a', to: 'ferry', capacity: 63, device: { kind: 'timer', label: 'T1', from: at(22, 30), minutes: 150, within: [at(22, 30), at(29)] }, via: { wide: [[7.1, 0.7]] }, deviceAt: { wide: 0.66 } },
+    { id: 'T2', from: 'bus-a', to: 'cold-store', capacity: 63, device: { kind: 'timer', label: 'T2', from: at(24), minutes: 180, within: [at(22), at(30)] }, via: { tall: [[0.13, 6.3], [0.13, 10], [1.12, 10]] }, deviceAt: { tall: 0.9 } },
+    { id: 'T3', from: 'bus-b', to: 'buses', capacity: 63, device: { kind: 'timer', label: 'T3', from: at(23), minutes: 180, within: [at(23), at(30)] } },
+    { id: 'T4', from: 'bus-b', to: 'irrigation', capacity: 63, device: { kind: 'timer', label: 'T4', from: at(24), minutes: 120, within: [at(24), at(29, 30)] }, via: { wide: [[7.1, 6.4]], tall: [[5.87, 6.3], [5.87, 10], [4.9, 10]] }, deviceAt: { wide: 0.66, tall: 0.9 } },
+  ],
+  hold: 2,
+  par: 0,
+  allowedTrips: 0,
+}

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
-import { clock } from '../composables/clock'
+import { clock, minutesLabel, timeOfDay } from '../composables/clock'
 import { explainLoss } from '../composables/messages'
 import { useGame } from '../composables/useGame'
 import Fireworks from '../effects/fireworks/Fireworks.vue'
@@ -21,10 +21,17 @@ const time = timeOf(state.value)
 const done = level.training ? 'Training completed' : 'Shift completed'
 const onward = computed(() => props.next?.training ? 'Next training' : level.training ? 'Start the first shift' : 'Next shift')
 
+/** What the third lamp is for */
+const third = computed(() => {
+  const { waiting, ready } = level.clock ?? {}
+  if (waiting !== undefined) return { text: `Customers waited ${minutesLabel(waiting)} at most`, detail: minutesLabel(state.value.waited) }
+  if (ready !== undefined) return { text: `Every job done by ${timeOfDay(ready)}`, detail: timeOfDay(state.value.readyAt!) }
+  return { text: `Within ${clock(level.par)}`, detail: clock(time) }
+})
 const rows = computed(() => level.training ? level.training.learned.map(text => ({ done: true, text, detail: undefined })) : [
   { done: true, text: 'Shift completed', detail: undefined },
   { done: result.clean, text: level.allowedTrips ? `No more than ${level.allowedTrips} trip` : 'No trips or blown fuses', detail: `${state.value.trips} ${state.value.trips === 1 ? 'trip' : 'trips'}` },
-  { done: result.fast, text: `Within ${clock(level.par)}`, detail: clock(time) },
+  { done: result.fast, ...third.value },
 ])
 
 const fireworks = useTemplateRef<InstanceType<typeof Fireworks>>('fireworks')

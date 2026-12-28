@@ -23,6 +23,13 @@ The simulation runs in fixed steps of 0.1 s, uses no random numbers and no wall-
 - **Shorts** draw thousands of amps. The smallest protection upstream of the fault opens at once; if there is none, the source itself trips. Closing onto a short trips again.
 - **Junctions** join one common cable to one of several outgoing cables. A path exists only if the junctions at both ends point at it.
 - **Water** raises the level in a leaking junction box. Above 60 % a live box shorts. A dead box can be pumped dry and repaired; a live box cannot be opened.
+- **The clock.** Some shifts run by the time of day, a few minutes to the second, and last until a fixed hour. Demand, sun and wind then follow a profile that is on the plan from the start: nothing comes as a surprise.
+- **Jobs** are customers that need power for so many minutes between two times. Interrupting one is allowed, but once the time left is shorter than the power it still needs, it is missed.
+- **Crews** come and go by the clock. Their cable is an ordinary one until they arrive, and earthed while they are there.
+- **Timers** close at their start and open when the job is done. They can be moved until they start, not switched by hand.
+- **Sun and wind** feed in what they have, up to what their island uses. They cannot start a dead grid.
+- **Battery banks** charge, supply or rest. Charging makes them a customer; supplying works like sun and wind, until they are empty.
+- **Motors** draw a multiple of their normal current for the first seconds, every time power comes back.
 
 ## Components
 
@@ -35,15 +42,18 @@ The simulation runs in fixed steps of 0.1 s, uses no random numbers and no wall-
 | Switch | open, close | open or closed contact, no protection |
 | Junction box | inspect, repair | insulation, water level, live or dead |
 | Load | – | demand, supplied or not, backup battery left |
-| Earthed site | keep it dead | crew at work: energising it is a dead short |
+| Earthed site | keep it dead | crew at work, or from when to when: energising it is a dead short |
+| Timer | move its start | when it closes and opens |
+| Solar field, wind farm | – | what it gives now |
+| Battery bank | charge, supply, rest | how full it is, and the current in or out |
 
 ## Winning and losing
 
 **Win** by meeting all objectives with nothing overloaded or shorted and no fuse larger than its cable, and holding that for the time the level asks.
 
-**Lose** when a cable burns through, a backup battery runs empty, a cellar floods, or the remaining fuses can no longer solve the level. Every loss names its cause and gives one concrete tip; a retry is one press away. A tripped breaker alone never ends a shift.
+**Lose** when a cable burns through, a backup battery runs empty, a cellar floods, a job runs out of time, or the remaining fuses can no longer solve the level. Every loss names its cause and gives one concrete tip; a retry is one press away. A tripped breaker alone never ends a shift.
 
-**Grade**, up to three lamps: shift completed, clean work (no more trips and blown fuses than the level allows), and finished under par time.
+**Grade**, up to three lamps: shift completed, clean work (no more trips and blown fuses than the level allows), and finished under par time. Shifts with a clock always last as long, so there the third lamp asks for something else, such as customers that hardly had to wait.
 
 ## What the effects mean
 
@@ -75,6 +85,8 @@ All sound is generated in the browser, there are no recordings. Like the effects
 | Rising rush | power flowing into dead cables |
 | Snaps | a loaded cable; faster when overloaded |
 | Rising or falling notes | customers gaining or losing power, one note each |
+| Horn, chime, tick | something arrives, a job is done, a timer switches |
+| Motor running up | a motor starting |
 | Bang | a short; its direction stays out of it while the box is unopened |
 | Two beeps, three beeps | a cable smokes, a cable burns |
 | Drip | water in a junction box |
@@ -88,6 +100,8 @@ A quiet, modern control room in the style of the agent components from `ui-vue`:
 - **Board** (after Agent Board, Agent Consensus and Agent Loop): cards joined by cables that meet them in a port. Each feeder has its own colour, which everything behind it takes over, so a rerouted load visibly changes hands. A wider glow and faster pulses mean more current; hollow ports are dead.
 - **Work order** (after Model Router): the total load fans out to the customers, and a branch lights up once it has power.
 - **Load** (after Agent Timing): what each breaker and fuse carried during the shift, with its limit as a dotted line, overload hatched and trips crossed.
+- **Day plan** (after Run Window): in shifts with a clock, a lane for every crew, job and profile, with the load of each breaker below it on the same time axis. The dashed part is a forecast: what the breaker will carry if the board stays as it is. Timers are bars that can be dragged, and the forecast moves along.
+- **Energy spread** (after Token Flow): with more than one origin, the work order shows bands from each source, field and bank to the customers, as wide as their current.
 - **Faults** (after Taint Flow): one pill per kind of trouble, a shield on whatever opened, and a red dashed edge around earthed sites.
 
 The sources and their licence are in [THIRD-PARTY.md](THIRD-PARTY.md).
@@ -98,7 +112,7 @@ The sources and their licence are in [THIRD-PARTY.md](THIRD-PARTY.md).
 - Danger is never colour alone: always an icon, a word or a shape as well.
 - Mouse, touch and keyboard are equal. The board has a wide layout and a tall one for phones, and parts keep a minimum gap on every width, so there is always some cable to see between them.
 - Reduced motion replaces particles with a brief glow. No full-screen flashing.
-- The clock can be paused or run at half speed, and planning is never punished.
+- The clock can be paused or run at half speed, and planning is never punished. In long shifts it can skip ahead; it slows down by itself before anything that needs a hand.
 
 ## Teaching
 
@@ -122,14 +136,16 @@ In the shifts each level introduces one idea and combines it with the previous o
 | 2 | **Short Supply** | Divide loads over limited cables and fit the right fuse in each holder | playable |
 | 3 | **Wet Feet** | A leaking junction box shorts a ring: find, isolate, reroute, pump dry, repair | playable |
 | 4 | **Two Hands** | Two generators; parallel cables share load, so one overloaded line can be relieved | playable |
-| 5 | **Evening Peak** | Demand changes through the shift; reroute without dropping a critical load | idea |
-| 6 | **First to Trip** | Selectivity: choose ratings so a fault takes out one street, not the town | idea |
-| 7 | **Cold Start** | Restart a dead grid from one small generator; motors draw extra on starting | idea |
-| 8 | **Deep Freeze** | Coolant keeps an undersized cable alive; too much freezes the switches (frost) | idea |
-| 9 | **Loose Contact** | An intermittent fault: arcing shows up only under load, so test section by section | idea |
-| 10 | **Salt Storm** | Wet Feet at scale: several leaks, one pump, and a choice about who goes dark first | idea |
-| 11 | **Island Mode** | The mainland link fails; balance local supply and demand on batteries | idea |
-| 12 | **Night Shift** | A long shift from generated faults, seeded, to replay for a score | idea |
+| 5 | **By the Clock** | A day plan: customers and a cable crew that come and go at fixed times | playable |
+| 6 | **Evening Peak** | Demand rises while the sun goes down; fill a battery bank early, use it late | playable |
+| 7 | **Cold Start** | Restart a dead grid from one small generator; motors draw extra on starting | playable |
+| 8 | **Night Program** | Everything is planned beforehand: move the timers until the load fits, then watch | playable |
+| 9 | **First to Trip** | Selectivity: choose ratings so a fault takes out one street, not the town | idea |
+| 10 | **Deep Freeze** | Coolant keeps an undersized cable alive; too much freezes the switches (frost) | idea |
+| 11 | **Loose Contact** | An intermittent fault: arcing shows up only under load, so test section by section | idea |
+| 12 | **Salt Storm** | Wet Feet at scale: several leaks, one pump, and a choice about who goes dark first | idea |
+| 13 | **Island Mode** | The mainland link fails; balance local supply and demand on batteries | idea |
+| 14 | **Night Shift** | A long shift from generated faults, seeded, to replay for a score | idea |
 
 ## Outside the first version
 

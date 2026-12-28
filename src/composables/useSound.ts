@@ -19,6 +19,16 @@ export const EVENT_CUES: Record<SimEvent['type'], Cue> = {
   'repaired': 'repaired',
   'supplied': 'supplied',
   'lost-supply': 'lost-supply',
+  'arrived': 'horn',
+  'served': 'good',
+  'crew-soon': 'chime',
+  'crew-in': 'chime',
+  'crew-out': 'good',
+  'changed': 'tick',
+  'timer': 'switch-on',
+  'starting': 'motor',
+  'full': 'good',
+  'empty': 'lost-supply',
   'won': 'won',
   'lost': 'lost',
 }
@@ -33,6 +43,8 @@ export function actionCue(level: LevelDef, action: Action, closed: boolean): Cue
     case 'select': return 'turn'
     case 'fuse': return action.rating === null ? 'fuse-out' : 'fuse-in'
     case 'reset-source': return 'breaker-on'
+    case 'mode': return 'turn'
+    case 'program': return 'tick'
     default: return undefined
   }
 }

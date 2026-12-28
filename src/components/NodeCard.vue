@@ -2,7 +2,10 @@
 import { computed } from 'vue'
 import { leaves } from '../composables/geometry'
 import { nodeSize } from '../composables/parts'
+import { timeOfDay } from '../composables/clock'
+import { loadStatus } from '../composables/plan'
 import { useGame } from '../composables/useGame'
+import { demandOf, minuteOf } from '../sim/clock'
 import type { LayoutName, NodeDef } from '../sim/types'
 
 const props = defineProps<{ node: NodeDef, layout: LayoutName, color: string }>()
@@ -13,6 +16,23 @@ const tall = computed(() => props.layout === 'tall')
 const source = computed(() => state.value.sources[props.node.id])
 const strained = computed(() => props.node.kind === 'source' && source.value!.output > props.node.capacity * 1.000001)
 const load = computed(() => state.value.loads[props.node.id])
+const status = computed(() => props.node.kind === 'load' ? loadStatus(level, state.value, props.node) : undefined)
+const store = computed(() => state.value.stores[props.node.id])
+const feed = computed(() => Math.round(state.value.feeds[props.node.id] ?? 0))
+const storeText = computed(() => {
+  const n = props.node
+  if (n.kind !== 'store') return ''
+  const { mode, charge } = store.value!
+  const share = `${Math.round(charge / n.capacity * 100)} %`
+  if (mode === 'rest') return `${share} · Rest`
+  return `${share} · ${feed.value ? `${feed.value > 0 ? '+' : '−'}${Math.abs(feed.value)} A` : mode === 'charge' ? 'No flow' : charge ? 'No flow' : 'Empty'}`
+})
+/** Whether the crew still has to come, is there, or has left; a site without hours is always manned */
+const crew = computed(() => {
+  if (props.node.kind !== 'earth' || !props.node.during) return 'in'
+  const minute = minuteOf(level, state.value)
+  return minute < props.node.during[0] ? 'ahead' : minute < props.node.during[1] ? 'in' : 'gone'
+})
 const box = computed(() => state.value.boxes[props.node.id])
 
 /** A fixed arm on the common cable and one that swings to the chosen cable; the others stay dashed */
@@ -72,24 +92,22 @@ const boxState = computed(() => {
     v-else-if="node.kind === 'load'"
     class="part-card relative flex"
     :class="tall ? 'flex-col justify-center gap-0.5 px-2 text-left' : 'items-center gap-2 px-2.5'"
-    :data-on="load!.supplied || undefined"
+    :data-on="status!.on || undefined"
     :style="{ 'width': `${size[0]}px`, 'height': `${size[1]}px`, '--c': color }"
   >
     <span v-if="tall" class="flex items-center gap-1.5">
       <UIcon :name="node.icon" class="load-icon size-4 shrink-0" />
-      <span class="text-[11px] text-muted tabular-nums">{{ node.demand }} A</span>
-      <span class="dot ml-auto" :data-on="load!.supplied || undefined" />
+      <span class="text-[11px] text-muted tabular-nums">{{ Math.round(node.jobs ? node.demand : demandOf(level, state, node)) }} A</span>
+      <span class="dot ml-auto" :data-on="status!.on || undefined" />
     </span>
     <UIcon v-else :name="node.icon" class="load-icon size-[18px] shrink-0" />
     <span class="min-w-0 text-left whitespace-nowrap" :class="!tall && 'flex-1'">
       <span class="block text-xs leading-4 font-medium text-highlighted">{{ node.label }}</span>
-      <span class="flex items-center gap-1 text-[11px] leading-[14px] text-muted tabular-nums">
-        <template v-if="load!.supplied">{{ tall ? 'Power on' : `${node.demand} A · On` }}</template>
-        <span v-else-if="node.battery" class="flex items-center gap-1 font-medium text-warning"><UIcon name="i-lucide-battery-warning" class="size-3" />{{ Math.ceil(load!.battery) }} s left</span>
-        <template v-else>{{ tall ? 'No power' : `${node.demand} A · Off` }}</template>
+      <span class="flex items-center gap-1 text-[11px] leading-[14px] tabular-nums" :class="status!.tone ? 'font-medium text-warning' : 'text-muted'">
+        <UIcon v-if="status!.tone" :name="load!.starting ? 'i-lucide-chevrons-up' : node.jobs ? 'i-lucide-hourglass' : 'i-lucide-battery-warning'" class="size-3 shrink-0" />{{ tall ? status!.short : status!.text }}
       </span>
     </span>
-    <span v-if="!tall" class="dot" :data-on="load!.supplied || undefined" />
+    <span v-if="!tall" class="dot" :data-on="status!.on || undefined" />
   </span>
 
   <span v-else-if="node.kind === 'box'" class="part-card relative block overflow-hidden px-2.5 pt-2 text-left" :data-tone="box!.inspected && box!.leaking ? 'water' : undefined" :style="{ width: `${size[0]}px`, height: `${size[1]}px` }">
@@ -101,6 +119,29 @@ const boxState = computed(() => {
     <span class="relative mt-0.5 block text-[11px] leading-[15px] whitespace-nowrap tabular-nums" :class="box!.inspected && box!.leaking ? 'font-medium text-info' : 'text-muted'">{{ boxState!.text }}</span>
     <span class="relative flex items-center gap-1.5 text-[11px] leading-[15px] text-muted">
       <span class="dot" :data-on="box!.live || undefined" />{{ box!.live ? 'Live' : box!.isolated ? 'Isolated' : 'Dead' }}
+    </span>
+  </span>
+
+  <span
+    v-else-if="node.kind === 'renewable' || node.kind === 'store'"
+    class="part-card relative flex items-center gap-2 px-2.5"
+    :class="node.kind === 'store' && 'pb-1.5'"
+    :data-on="feed > 0 || undefined"
+    :style="{ 'width': `${size[0]}px`, 'height': `${size[1]}px`, '--c': node.kind === 'store' ? 'var(--pw-lime)' : 'var(--pw-teal)' }"
+  >
+    <UIcon v-if="!tall" :name="node.kind === 'renewable' ? node.icon : store!.mode === 'charge' ? 'i-lucide-battery-charging' : 'i-lucide-battery-medium'" class="load-icon size-4 shrink-0" />
+    <span class="min-w-0 text-left whitespace-nowrap">
+      <span class="block text-xs leading-[15px] font-medium text-highlighted">{{ node.label }}</span>
+      <span class="block text-[11px] leading-[14px] text-muted tabular-nums">{{ node.kind === 'store' ? storeText : feed ? `Gives ${feed} A` : 'Nothing now' }}</span>
+    </span>
+    <span v-if="node.kind === 'store'" class="track absolute inset-x-2.5 bottom-1.5 h-[3px]" aria-hidden="true"><span :style="{ '--c': 'var(--pw-lime)', 'width': `${store!.charge / node.capacity * 100}%` }" /></span>
+  </span>
+
+  <span v-else-if="crew !== 'in'" class="part-card flex items-center gap-2 px-2.5" :class="tall && 'gap-1.5 px-2'" :style="{ width: `${size[0]}px`, height: `${size[1]}px` }">
+    <UIcon name="i-lucide-hard-hat" class="size-4 shrink-0 text-dimmed" />
+    <span class="min-w-0 text-left whitespace-nowrap">
+      <span class="block text-xs leading-4 font-medium text-highlighted">{{ node.label }}</span>
+      <span class="block text-[11px] leading-[14px] text-muted tabular-nums">{{ crew === 'ahead' ? `From ${timeOfDay(node.during![0])}` : 'Gone' }}</span>
     </span>
   </span>
 

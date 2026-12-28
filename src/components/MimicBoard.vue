@@ -4,6 +4,8 @@ import { computed, ref, useTemplateRef, watch } from 'vue'
 import { leaves, scaleOf, splitFree, WIDE_FROM } from '../composables/geometry'
 import { deviceSize, nodeSize, toneColor } from '../composables/parts'
 import { hotMap, surgesOf, type HotMap, type Surges } from '../composables/surge'
+import { stamp } from '../composables/clock'
+import { nextMark } from '../composables/plan'
 import { useGame } from '../composables/useGame'
 import { traceFeeds } from '../sim/feed'
 import type { LayoutName, LineDef } from '../sim/types'
@@ -14,7 +16,11 @@ import CableMeter from './CableMeter.vue'
 import StatusPills from './StatusPills.vue'
 
 const emit = defineEmits<{ inspect: [] }>()
-const { level, state, phase, powered } = useGame()
+const { level, state, phase, powered, hurry, skip, togglePause } = useGame()
+const draining = computed(() => level.nodes.some(n => n.kind === 'load' && n.battery && !state.value.loads[n.id]!.supplied))
+
+const planning = computed(() => !!level.planFirst && phase.value === 'paused' && state.value.tick === 0)
+const coming = computed(() => nextMark(level, state.value))
 
 const frame = useTemplateRef<HTMLElement>('frame')
 const { width, height } = useElementSize(frame)
@@ -106,8 +112,27 @@ function onKeydown(e: KeyboardEvent) {
   <section class="board panel flex w-full flex-col" :data-paused="phase === 'paused' || undefined" aria-labelledby="board-title" @keydown="onKeydown">
     <header class="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2">
       <h2 id="board-title" class="panel-title">Grid</h2>
-      <span v-if="phase === 'paused'" class="pill pill-paused"><UIcon name="i-lucide-pause" class="size-3" />Paused, the board still works</span>
-      <span v-else class="text-xs text-muted">{{ powered ? 'On load' : 'Board dead, safe to plan' }}</span>
+      <template v-if="level.clock">
+        <span v-if="planning" class="text-xs">The clock waits while you plan</span>
+        <template v-else>
+          <span v-if="phase === 'paused'" class="pill pill-paused"><UIcon name="i-lucide-pause" class="size-3" />Paused</span>
+          <span v-if="coming" class="text-xs tabular-nums"><b class="font-medium text-highlighted">{{ stamp(level, coming.at) }}</b> {{ coming.text }}</span>
+          <span v-else class="text-xs">Shift is over once all is in order</span>
+        </template>
+        <UButton
+          v-if="planning || coming"
+          :label="planning ? 'Start the night' : hurry ? 'Stop' : 'Skip ahead'"
+          :icon="planning ? 'i-lucide-play' : hurry ? 'i-lucide-pause' : 'i-lucide-fast-forward'"
+          size="xs"
+          color="neutral"
+          :variant="planning ? 'solid' : hurry ? 'subtle' : 'soft'"
+          :disabled="phase !== 'running' && phase !== 'paused'"
+          :title="planning ? undefined : 'Runs the clock fast until something needs you'"
+          @click="planning ? togglePause() : skip()"
+        />
+      </template>
+      <span v-else-if="phase === 'paused'" class="pill pill-paused"><UIcon name="i-lucide-pause" class="size-3" />Paused, the board still works</span>
+      <span v-else class="text-xs text-muted">{{ powered ? 'On load' : draining ? 'Board dead, a battery is running' : 'Board dead, safe to plan' }}</span>
       <StatusPills class="sm:ml-auto" data-guide="faults" />
     </header>
     <div ref="frame" class="board-field relative flex min-h-0 flex-1 items-center justify-center">

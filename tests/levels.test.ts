@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { LEVELS } from '../src/levels'
+import { byTheClock } from '../src/levels/by-the-clock'
+import { coldStart } from '../src/levels/cold-start'
+import { eveningPeak } from '../src/levels/evening-peak'
 import { firstLight } from '../src/levels/first-light'
+import { nightProgram } from '../src/levels/night-program'
 import { shortSupply } from '../src/levels/short-supply'
 import { twoHands } from '../src/levels/two-hands'
 import { wetFeet } from '../src/levels/wet-feet'
-import { apply, createState, grade, leakingBox, objectiveMet, overloaded, step, timeOf } from '../src/sim/engine'
-import type { Action, LevelDef, SimState } from '../src/sim/types'
+import { minuteOf } from '../src/sim/clock'
+import { apply, createState, forecast, grade, leakingBox, objectiveMet, overloaded, step, timeOf } from '../src/sim/engine'
+import type { Action, LevelDef, SimState, StoreMode } from '../src/sim/types'
 
 const toggle = (line: string): Action => ({ type: 'toggle', line })
 const select = (node: string, position: number): Action => ({ type: 'select', node, position })
@@ -86,7 +91,7 @@ describe('First Light', () => {
     for (let bits = 0; bits < 64; bits++) {
       const s = createState(firstLight)
       route.forEach((a, i) => bits >> i & 1 && apply(firstLight, s, a))
-      if (firstLight.objectives.every(o => objectiveMet(s, o))) wins++
+      if (firstLight.objectives.every(o => objectiveMet(firstLight, s, o))) wins++
     }
     expect(wins).toBe(1)
   })
@@ -285,5 +290,210 @@ describe('Two Hands', () => {
     const s = createState(l)
     wait(l, s, 100)
     expect(s.loss).toEqual({ kind: 'battery', load: 'hospital' })
+  })
+})
+
+const mode = (node: string, mode: StoreMode): Action => ({ type: 'mode', node, mode })
+const program = (line: string, from: number): Action => ({ type: 'program', line, from })
+/** Lets the shift run until the clock shows this time */
+const until = (l: LevelDef, s: SimState, hours: number, minutes = 0) => wait(l, s, () => minuteOf(l, s) >= hours * 60 + minutes)
+
+describe('By the Clock', () => {
+  const l = byTheClock
+  const morning = (s: SimState) => {
+    until(l, s, 6, 14)
+    act(l, s, toggle('S3'))
+    until(l, s, 6, 46)
+    act(l, s, toggle('S2'))
+    until(l, s, 7, 15)
+  }
+  const isolate = [toggle('tie'), toggle('QB'), toggle('S1')]
+
+  it('is won by keeping every appointment', () => {
+    const s = createState(l)
+    morning(s)
+    act(l, s, ...isolate)
+    until(l, s, 7, 25)
+    act(l, s, toggle('S4'))
+    until(l, s, 7, 46)
+    act(l, s, toggle('S1'), toggle('QB'), toggle('tie'), toggle('S4'))
+    wait(l, s, 60)
+    expect(s.status).toBe('won')
+    expect(minuteOf(l, s)).toBe(8 * 60 + 10)
+    expect(grade(l, s).lamps).toBe(3)
+  })
+
+  it('trips when ferry and crane get power together', () => {
+    const s = createState(l)
+    act(l, s, toggle('S3'), toggle('S2'))
+    wait(l, s, () => s.trips > 0)
+    expect(s.devices.QA!.tripped).toBe(true)
+    expect(minuteOf(l, s)).toBeGreaterThan(6 * 60 + 30)
+  })
+
+  it('shorts on a crew that finds its cable live', () => {
+    const s = createState(l)
+    morning(s)
+    until(l, s, 7, 21)
+    expect(s.events).toContainEqual({ type: 'short', node: 'works' })
+    expect(s.devices.QB!.tripped).toBe(true)
+  })
+
+  it('lets power through the work site once the crew is gone', () => {
+    const s = createState(l)
+    expect(s.loads.radar!.supplied).toBe(true)
+  })
+
+  it('cannot carry the second ferry and the cold store on one feeder', () => {
+    const s = createState(l)
+    morning(s)
+    act(l, s, ...isolate)
+    wait(l, s, () => s.trips > 0)
+    expect(s.devices.QA!.tripped).toBe(true)
+  })
+
+  it('is lost as soon as a job no longer fits', () => {
+    const s = createState(l)
+    wait(l, s, 100)
+    expect(s.loss).toEqual({ kind: 'missed', load: 'ferry' })
+    expect(minuteOf(l, s)).toBeCloseTo(6 * 60 + 25, 0)
+  })
+})
+
+describe('Evening Peak', () => {
+  const l = eveningPeak
+  const evening = (s: SimState, charge: [number, number], supply: [number, number]) => {
+    act(l, s, select('J1', 1))
+    until(l, s, ...charge)
+    act(l, s, mode('bank', 'charge'))
+    until(l, s, 18, 14)
+    act(l, s, mode('bank', 'rest'))
+    until(l, s, ...supply)
+    act(l, s, mode('bank', 'supply'))
+    wait(l, s, 200)
+  }
+
+  it('is won by filling the bank early and using it late', () => {
+    const s = createState(l)
+    evening(s, [16, 5], [18, 58])
+    expect(s.status).toBe('won')
+    expect(grade(l, s).lamps).toBe(3)
+  })
+
+  it.each([
+    ['charging starts too late', [17, 45], [18, 58]],
+    ['the bank is used too early', [16, 5], [18, 15]],
+  ] as const)('trips when %s', (_, charge, supply) => {
+    const s = createState(l)
+    evening(s, [...charge], [...supply])
+    expect(s.trips).toBeGreaterThan(0)
+  })
+
+  it('overloads feeder A when the cinema stays there', () => {
+    const s = createState(l)
+    until(l, s, 20)
+    expect(s.devices.QA!.tripped).toBe(true)
+  })
+
+  it('overloads feeder B when it keeps charging', () => {
+    const s = createState(l)
+    act(l, s, select('J1', 1))
+    until(l, s, 17)
+    act(l, s, mode('bank', 'charge'))
+    until(l, s, 19)
+    expect(s.devices.QB!.tripped).toBe(true)
+  })
+})
+
+describe('Cold Start', () => {
+  const l = coldStart
+  const startWithBank = (s: SimState, line: string) => {
+    act(l, s, mode('bank', 'charge'))
+    wait(l, s, () => s.stores.bank!.charge >= 3.6)
+    wait(l, s, 3)
+    act(l, s, mode('bank', 'supply'), toggle(line))
+    wait(l, s, 4)
+  }
+
+  it.each([['S2', 'S3', 'S4'], ['S2', 'S4', 'S3']])('is won with the help of the bank: %s, %s, %s', (...order) => {
+    const s = createState(l)
+    act(l, s, toggle('main'), toggle('S1'))
+    for (const line of order) startWithBank(s, line)
+    act(l, s, mode('bank', 'rest'))
+    wait(l, s, 20)
+    expect(s.status).toBe('won')
+    expect(grade(l, s).lamps).toBe(3)
+  })
+
+  it('has no room left for the waterworks once other motors run', () => {
+    const s = createState(l)
+    act(l, s, toggle('main'), toggle('S1'))
+    startWithBank(s, 'S3')
+    startWithBank(s, 'S2')
+    expect(s.devices.main!.tripped).toBe(true)
+  })
+
+  it('trips on the waterworks without the bank', () => {
+    const s = createState(l)
+    act(l, s, toggle('main'), toggle('S2'))
+    wait(l, s, 4)
+    expect(s.devices.main!.tripped).toBe(true)
+  })
+
+  it('trips on two motors at once, even with the bank', () => {
+    const s = createState(l)
+    act(l, s, toggle('main'), mode('bank', 'supply'), toggle('S2'), toggle('S3'))
+    wait(l, s, 4)
+    expect(s.devices.main!.tripped).toBe(true)
+  })
+})
+
+describe('Night Program', () => {
+  const l = nightProgram
+  const plan = (s: SimState, ...hours: number[]) => act(l, s, ...['T1', 'T2', 'T3', 'T4'].map((t, i) => program(t, hours[i]! * 60)))
+
+  it('is won by a plan that fits', () => {
+    const s = createState(l)
+    plan(s, 25.25, 22, 26, 24)
+    wait(l, s, 200)
+    expect(s.status).toBe('won')
+    expect(grade(l, s).lamps).toBe(3)
+  })
+
+  it('gives two lamps to a plan that is done late', () => {
+    const s = createState(l)
+    plan(s, 25.5, 22, 26.5, 24)
+    wait(l, s, 200)
+    expect(s.status).toBe('won')
+    expect(grade(l, s).lamps).toBe(2)
+  })
+
+  it('trips when ferry and buses miss the wind', () => {
+    const s = createState(l)
+    plan(s, 22.5, 25, 23, 26)
+    wait(l, s, 200)
+    expect(s.devices.main!.tripped).toBe(true)
+    expect(s.loss?.kind).toBe('missed')
+  })
+
+  it('refuses a start outside the hours, in the past, or by hand', () => {
+    const s = createState(l)
+    expect(apply(l, s, program('T1', 27 * 60)).ok).toBe(false)
+    expect(apply(l, s, toggle('T1')).ok).toBe(false)
+    until(l, s, 23)
+    expect(apply(l, s, program('T4', 22.5 * 60)).ok).toBe(false)
+    expect(apply(l, s, program('T1', 25 * 60))).toMatchObject({ ok: false, reason: expect.stringContaining('started') })
+  })
+
+  it('forecasts what then really happens', () => {
+    const s = createState(l)
+    plan(s, 25.25, 22, 26, 24)
+    const ahead = forecast(l, structuredClone(s), ['main', 'QA', 'QB'])
+    expect(Math.max(...ahead.map(x => x.ratio))).toBeLessThanOrEqual(1)
+    for (const hour of [22.6, 24.5, 26.5, 28.4, 29]) {
+      until(l, s, hour)
+      const amps = ahead.find(x => x.line === 'main' && x.start <= timeOf(s) && timeOf(s) < x.end!)!.amps
+      expect(Math.round(s.lines.main!.flow)).toBe(amps)
+    }
   })
 })

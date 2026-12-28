@@ -1,4 +1,5 @@
 import type { LevelDef, LossReason, SimEvent, SimState } from '../sim/types'
+import { hasTimers, timerOf } from './plan'
 
 export type Severity = 'alarm' | 'warning' | 'good' | 'note'
 export interface Message { text: string, severity: Severity }
@@ -48,6 +49,27 @@ export function describe(level: LevelDef, state: SimState, event: SimEvent): Mes
       return { severity: 'good', text: `${nodeLabel(level, event.node)} has power` }
     case 'lost-supply':
       return { severity: 'warning', text: `${nodeLabel(level, event.node)} lost power` }
+    case 'arrived':
+      // Behind a timer it only means that the hours begin
+      return timerOf(level, event.node) ? undefined : { severity: 'note', text: `${nodeLabel(level, event.node)} is here and wants power` }
+    case 'served':
+      return { severity: 'good', text: `${nodeLabel(level, event.node)} has all it needs` }
+    case 'crew-soon':
+      return { severity: 'warning', text: `${nodeLabel(level, event.node)} is about to start. Is its cable dead?` }
+    case 'crew-in':
+      return { severity: 'note', text: `${nodeLabel(level, event.node)} is at work, cable earthed` }
+    case 'crew-out':
+      return { severity: 'good', text: `${nodeLabel(level, event.node)} is gone, cable free` }
+    case 'changed': {
+      const node = level.nodes.find(n => n.id === event.node)!
+      return { severity: 'note', text: node.kind === 'renewable' ? `${node.label} now gives ${event.amps} A` : `${node.label} now needs ${event.amps} A` }
+    }
+    case 'starting':
+      return { severity: 'note', text: `${nodeLabel(level, event.node)} is starting its motor` }
+    case 'full':
+      return { severity: 'good', text: `${nodeLabel(level, event.node)} is full` }
+    case 'empty':
+      return { severity: 'warning', text: `${nodeLabel(level, event.node)} is empty` }
     default:
       return undefined
   }
@@ -66,7 +88,7 @@ export function explainLoss(level: LevelDef, loss: LossReason): { title: string,
     case 'battery':
       return {
         title: `${nodeLabel(level, loss.load)} went dark`,
-        cause: 'Its backup battery ran out before power came back.',
+        cause: 'It was without power for longer than it can take.',
         tip: 'Bring this load back first. The others have no deadline.',
       }
     case 'flood':
@@ -74,6 +96,14 @@ export function explainLoss(level: LevelDef, loss: LossReason): { title: string,
         title: `${nodeLabel(level, loss.box)} flooded`,
         cause: 'The water rose to the top because nothing was pumping.',
         tip: 'Cut the box out of the ring, then get power to the pump station from a side that still works.',
+      }
+    case 'missed':
+      return {
+        title: `${nodeLabel(level, loss.load)} ran out of time`,
+        cause: 'The time it had left was too short for the power it still needed.',
+        tip: hasTimers(level)
+          ? 'A trip stops everything behind it. Move the bars until nothing in the load below them is hatched.'
+          : 'In the plan, a bar is the time someone is here. They can wait a little, but only as long as the job still fits.',
       }
     case 'fuses':
       return {

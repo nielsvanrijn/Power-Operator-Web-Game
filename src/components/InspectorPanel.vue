@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, useTemplateRef } from 'vue'
+import { lasting, minutesLabel, timeOfDay } from '../composables/clock'
 import { useGame } from '../composables/useGame'
 import HoldButton from '../effects/hold-button/HoldButton.vue'
+import { demandOf, minuteOf } from '../sim/clock'
 import { repairBlocker } from '../sim/engine'
+import type { LoadDef, StoreMode } from '../sim/types'
 
 const { level, state, selected, refusal, act, select } = useGame()
 
@@ -21,8 +24,23 @@ const title = computed(() => {
   if (node.value) return node.value.label
   const d = line.value?.device
   if (!d) return ''
-  return `${{ switch: 'Switch', breaker: 'Breaker', fuse: 'Fuse holder' }[d.kind]} ${d.label}`
+  return `${{ switch: 'Switch', breaker: 'Breaker', fuse: 'Fuse holder', timer: 'Timer' }[d.kind]} ${d.label}`
 })
+
+/** A timer that has started stays where it is */
+const movable = computed(() => state.value.tick === 0 || device.value!.from! > minuteOf(level, state.value))
+
+const MODES: { mode: StoreMode, label: string }[] = [{ mode: 'charge', label: 'Charge' }, { mode: 'supply', label: 'Supply' }, { mode: 'rest', label: 'Rest' }]
+
+function aboutLoad(n: LoadDef) {
+  const parts = [n.jobs
+    ? n.jobs.map(j => `Needs ${n.demand} A for ${minutesLabel(j.minutes)}, between ${timeOfDay(j.from)} and ${timeOfDay(j.to)}.`).join(' ')
+    : `Needs ${Math.round(demandOf(level, state.value, n))} A${n.profile ? ' now, and changes through the day' : ''}.`]
+  if (n.motor) parts.push(`Its motor takes ${n.motor.amps} A for the first ${n.motor.seconds} seconds.`)
+  if (n.battery) parts.push(`Lasts ${lasting(level, n.battery)} without power.`)
+  if (n.pumps) parts.push('Pumps a leaking box dry, once that box is dead.')
+  return parts.join(' ')
+}
 
 const text = computed(() => {
   const s = state.value
@@ -31,8 +49,13 @@ const text = computed(() => {
     switch (n.kind) {
       case 'source': return `Delivers up to ${n.capacity} A. Now ${Math.round(s.sources[n.id]!.output)} A.`
       case 'bus': return 'Joins every cable connected to it.'
-      case 'load': return `Needs ${n.demand} A.${n.battery ? ` Its battery lasts ${n.battery} seconds without power.` : ''}${n.pumps ? ' Pumps a leaking box dry, once that box is dead.' : ''}`
-      case 'earth': return 'A crew is working here and the cable is tied to earth. Sending power here is a dead short.'
+      case 'load': return aboutLoad(n)
+      case 'renewable': return `Feeds in whatever the weather gives, as long as the grid is live. Now ${Math.round(s.feeds[n.id]!)} A.`
+      case 'store': {
+        const { charge } = s.stores[n.id]!
+        return `Holds ${charge.toFixed(charge < 10 ? 1 : 0)} of ${n.capacity} Ah. Charging takes ${n.charging} A, supplying gives ${n.supply} A.`
+      }
+      case 'earth': return n.during ? `A crew works on this cable from ${timeOfDay(n.during[0])} to ${timeOfDay(n.during[1])}. Power from either side is then a dead short.` : 'A crew is working here and the cable is tied to earth. Sending power here is a dead short.'
       case 'selector': return 'Joins the common cable to one of the others.'
       case 'box': return box.value!.live ? 'Live. Open the switches on both sides before you lift the lid.' : box.value!.inspected ? box.value!.leaking ? 'Water is getting in here.' : box.value!.repaired ? 'Repaired and closed. It can go back into service.' : 'Dry inside, nothing wrong.' : 'Dead. You can lift the lid and look inside.'
     }
@@ -41,6 +64,7 @@ const text = computed(() => {
   switch (l?.device?.kind) {
     case 'switch': return 'Opens or closes the cable. It gives no protection.'
     case 'breaker': return device.value!.tripped ? 'Tripped. Press once to set it to off, and again to switch it on.' : `Trips above ${l.device.rating} A, at once on a short. Now ${amps.value} A.`
+    case 'timer': return `Closes at ${timeOfDay(device.value!.from!)} and opens at ${timeOfDay(device.value!.from! + l.device.minutes)}.${movable.value ? ' Drag its bar in the plan, or move it here.' : ''}`
     case 'fuse': return `The cable takes ${l.capacity} A. Now ${amps.value} A.`
   }
   return ''
@@ -119,6 +143,23 @@ defineExpose({ focus })
         >
           <UIcon v-if="state.selectors[node.id] === i" name="i-lucide-check" class="size-3.5" />{{ name }}
         </button>
+      </div>
+
+      <div v-else-if="node?.kind === 'store'" data-actions class="mt-3 flex flex-wrap gap-0.5" role="group" aria-label="What the bank does">
+        <button
+          v-for="m in MODES"
+          :key="m.mode"
+          type="button"
+          class="position"
+          :aria-pressed="state.stores[node.id]!.mode === m.mode"
+          @click="act({ type: 'mode', node: node.id, mode: m.mode })"
+        >
+          <UIcon v-if="state.stores[node.id]!.mode === m.mode" name="i-lucide-check" class="size-3.5" />{{ m.label }}
+        </button>
+      </div>
+
+      <div v-else-if="line?.device?.kind === 'timer' && movable" data-actions class="mt-3 flex gap-2">
+        <UButton v-for="by in [-15, 15]" :key="by" :label="by < 0 ? '15 min earlier' : '15 min later'" :icon="by < 0 ? 'i-lucide-chevron-left' : 'i-lucide-chevron-right'" size="sm" color="neutral" variant="subtle" @click="act({ type: 'program', line: line.id, from: device!.from! + by })" />
       </div>
 
       <div v-else-if="node && box" data-actions class="mt-3">

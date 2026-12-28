@@ -25,6 +25,8 @@
   --pw-ink: rgb(255 255 255 / 0.78);
   --pw-blue: #4d8dff;
   --pw-violet: #b072ff;
+  --pw-teal: #4fd1c5;
+  --pw-lime: #c9d96a;
   --pw-shadow: 0 0 0 0.5px var(--pw-line), 0 1px 2px rgb(0 0 0 / 0.4);
   --pw-raise: 0 0 0 0.5px rgb(255 255 255 / 0.16), 0 1px 3px rgb(0 0 0 / 0.5);
   --pw-ease: cubic-bezier(0.32, 0.72, 0.24, 1);

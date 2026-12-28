@@ -1,5 +1,9 @@
 import type { LevelDef } from '../sim/types'
+import { byTheClock } from './by-the-clock'
+import { coldStart } from './cold-start'
+import { eveningPeak } from './evening-peak'
 import { firstLight } from './first-light'
+import { nightProgram } from './night-program'
 import { shortSupply } from './short-supply'
 import { fuses } from './training/fuses'
 import { junctions } from './training/junctions'
@@ -10,7 +14,7 @@ import { twoHands } from './two-hands'
 import { wetFeet } from './wet-feet'
 
 export const TRAINING = [powerOn, junctions, overload, fuses, leaks]
-export const SHIFTS = [firstLight, shortSupply, wetFeet, twoHands]
+export const SHIFTS = [firstLight, shortSupply, wetFeet, twoHands, byTheClock, eveningPeak, coldStart, nightProgram]
 /** In the order they are meant to be played */
 export const LEVELS: LevelDef[] = [...TRAINING, ...SHIFTS]
 

@@ -155,6 +155,17 @@ export const CUES = {
   'drip': (c, o, { at }) => {
     for (const [t, f] of [[0, 820], [0.16, 980]] as const) tone(c, o, { at: at + t, freq: f, to: f * 1.9, length: 0.055, gain: 0.16 })
   },
+  /** Someone arrives at the quay, far away */
+  'horn': (c, o, { at }) => {
+    for (const [f, g] of [[174.61, 0.12], [220, 0.08]] as const) tone(c, o, { at, freq: f, length: 0.6, attack: 0.08, gain: g, type: 'sawtooth', lowpass: 900 })
+  },
+  'chime': (c, o, { at }) => { bell(c, o, at, 880, 0.12, 0.4); bell(c, o, at + 0.18, 698.46, 0.12, 0.6) },
+  'tick': (c, o, { at }) => click(c, o, at, 0.16, 2400),
+  /** Labouring up to speed */
+  'motor': (c, o, { at }) => {
+    tone(c, o, { at, freq: 38, to: 104, length: 2.4, attack: 0.15, gain: 0.2, type: 'sawtooth', lowpass: 520 })
+    hiss(c, o, { at, freq: 240, to: 900, length: 2, attack: 0.4, gain: 0.08 })
+  },
   'lid': (c, o, { at }) => {
     click(c, o, at, 0.3, 1500)
     hiss(c, o, { at: at + 0.03, freq: 700, to: 1500, length: 0.12, attack: 0.03, gain: 0.26 })

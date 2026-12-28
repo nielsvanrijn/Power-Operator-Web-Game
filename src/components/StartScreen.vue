@@ -85,7 +85,7 @@ const started = computed(() => Object.keys(progress.levels).length > 0)
                 <span class="mt-0.5 text-[13px]/5 text-muted">{{ l.tagline }}</span>
                 <span class="mt-auto flex items-center gap-1.5 pt-3.5 text-xs font-medium text-highlighted">
                   <UIcon name="i-lucide-play" class="size-3.5" :class="l.id === next && 'text-primary'" />{{ progress.levels[l.id]?.lamps ? 'Run again' : 'Start shift' }}
-                  <span v-if="progress.levels[l.id]?.lamps" class="ml-auto font-normal tabular-nums text-muted">Best {{ clock(progress.levels[l.id]!.time) }}</span>
+                  <span v-if="progress.levels[l.id]?.lamps && !l.clock" class="ml-auto font-normal tabular-nums text-muted">Best {{ clock(progress.levels[l.id]!.time) }}</span>
                 </span>
               </span>
             </button>

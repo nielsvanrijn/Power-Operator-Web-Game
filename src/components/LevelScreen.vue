@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
-import { clock } from '../composables/clock'
+import { stamp } from '../composables/clock'
 import { progress } from '../composables/progress'
 import { createGame, provideGame } from '../composables/useGame'
 import { useSound } from '../composables/useSound'
@@ -82,14 +82,14 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="level relative mx-auto flex min-h-dvh max-w-400 flex-col gap-2.5 overflow-clip p-2.5 sm:p-3.5 min-[1200px]:h-dvh min-[1200px]:min-h-190">
+  <div class="level relative mx-auto flex min-h-dvh max-w-400 flex-col gap-2.5 overflow-clip p-2.5 sm:p-3.5 min-[1200px]:h-dvh" :class="level.clock ? 'min-[1200px]:min-h-205' : 'min-[1200px]:min-h-190'">
     <header class="flex items-center sm:gap-1.5">
       <UButton icon="i-lucide-arrow-left" color="neutral" variant="ghost" aria-label="Back to the desk" @click="emit('leave')" />
-      <h1 class="min-w-0 truncate text-[15px] leading-6 font-medium text-highlighted">
+      <h1 class="mr-2 min-w-0 truncate text-sm leading-6 sm:text-[15px] sm:leading-6 font-medium text-highlighted">
         {{ level.title }}
       </h1>
       <span class="ml-auto flex items-center rounded-lg sm:gap-1.5" data-guide="clock">
-        <span class="min-w-12 pr-1 text-right text-[15px] font-medium tabular-nums text-highlighted" role="timer" :aria-label="`Shift time ${clock(timeOf(state))}`">{{ clock(timeOf(state)) }}</span>
+        <span class="min-w-12 pr-1 text-right text-[15px] font-medium tabular-nums text-highlighted" role="timer" :aria-label="`${level.clock ? 'Time' : 'Shift time'} ${stamp(level, timeOf(state))}`">{{ stamp(level, timeOf(state)) }}</span>
         <UButton
           :label="progress.relaxed ? '½×' : '1×'"
           color="neutral"

@@ -21,6 +21,12 @@ export interface LoadDef extends NodeBase {
   kind: 'load'
   icon: string
   demand: number
+  /** Demand by the clock, instead of a fixed one */
+  profile?: Profile
+  /** Only needs power for these, and draws nothing in between */
+  jobs?: Job[]
+  /** Draws this much more for a moment after it gets power */
+  motor?: { amps: number, seconds: number }
   /** Seconds of backup supply; losing it ends the shift */
   battery?: number
   /** Junction boxes this load pumps dry while it is supplied */
@@ -28,15 +34,43 @@ export interface LoadDef extends NodeBase {
 }
 /** A bus in a box that can leak */
 export interface BoxDef extends NodeBase { kind: 'box' }
-/** An earthed work site: a dead short as soon as it is energised */
-export interface EarthDef extends NodeBase { kind: 'earth' }
+/** An earthed work site: a dead short as soon as it is energised. With `during` only while the crew is there, and a plain joint otherwise */
+export interface EarthDef extends NodeBase { kind: 'earth', during?: Span }
+/** Sun or wind: feeds in what the weather gives, but only into a grid that is already live */
+export interface RenewableDef extends NodeBase { kind: 'renewable', icon: string, profile: Profile }
+/** A battery bank the operator sets to charge, to supply or to rest */
+export interface StoreDef extends NodeBase {
+  kind: 'store'
+  /** In Ah */
+  capacity: number
+  initial: number
+  /** Amps it draws while charging */
+  charging: number
+  /** Amps it feeds in */
+  supply: number
+}
 
-export type NodeDef = SourceDef | BusDef | SelectorDef | LoadDef | BoxDef | EarthDef
+export type NodeDef = SourceDef | BusDef | SelectorDef | LoadDef | BoxDef | EarthDef | RenewableDef | StoreDef
+
+export type StoreMode = 'rest' | 'charge' | 'supply'
+
+/** From and to, in minutes since midnight */
+export type Span = readonly [from: number, to: number]
+/** Amps from a minute on, until the next entry */
+export type Profile = (readonly [minute: number, amps: number])[]
+export interface Job {
+  from: number
+  to: number
+  /** Minutes of power it needs somewhere in that time */
+  minutes: number
+}
 
 export type DeviceDef =
   | { kind: 'switch', label: string, closed: boolean }
   | { kind: 'breaker', label: string, rating: number, closed: boolean }
   | { kind: 'fuse', label: string, rating: number | null }
+  /** Closes by itself at a set time, for a fixed number of minutes */
+  | { kind: 'timer', label: string, from: number, minutes: number, within: Span }
 
 /** Colour of a feeder and of everything it supplies */
 export type Tone = 'blue' | 'violet'
@@ -60,6 +94,18 @@ export interface LineDef {
 /** What a remaining fuse has to be able to do, as an inclusive range of ratings */
 export interface FuseNeed { min: number, max: number }
 
+/** A shift by the clock: it ends at a set time instead of as soon as everything works */
+export interface ClockDef {
+  start: number
+  end: number
+  /** Minutes per second */
+  rate: number
+  /** Third lamp: the most minutes customers may have waited together */
+  waiting?: number
+  /** Third lamp instead: the time all jobs have to be done by */
+  ready?: number
+}
+
 export interface LevelDef {
   id: string
   number: number
@@ -80,6 +126,9 @@ export interface LevelDef {
   fuseNeeds?: FuseNeed[]
   /** One of `boxes` starts leaking at `start`; the seed picks which */
   leak?: { start: number, boxes: NodeId[] }
+  clock?: ClockDef
+  /** The clock waits until the player starts it */
+  planFirst?: boolean
   /** Seconds everything has to stay in order */
   hold: number
   par: number
@@ -117,6 +166,7 @@ export type Goal =
 
 export type Objective =
   | { kind: 'supply', load: NodeId }
+  | { kind: 'jobs', load: NodeId }
   | { kind: 'repair' }
   | { kind: 'in-service' }
 
@@ -127,6 +177,8 @@ export interface DeviceState {
   blown: boolean
   /** Thermal memory; opens at 1 */
   heat: number
+  /** Minute a timer closes */
+  from?: number
 }
 
 export interface LineState {
@@ -141,7 +193,15 @@ export interface LineState {
   burnt: boolean
 }
 
-export interface LoadState { supplied: boolean, battery: number }
+export interface LoadState {
+  supplied: boolean
+  battery: number
+  /** Minutes of power each job had */
+  served: number[]
+  /** Seconds a motor still needs to come up to speed */
+  starting: number
+}
+export interface StoreState { mode: StoreMode, charge: number }
 export interface SourceState { tripped: boolean, output: number, heat: number }
 export interface BoxState {
   leaking: boolean
@@ -163,6 +223,14 @@ export type SimEvent =
   | { type: 'damp' }
   | { type: 'inspected' | 'dry' | 'repaired', node: NodeId }
   | { type: 'supplied' | 'lost-supply', node: NodeId }
+  /** A load comes for a job, or is done with it */
+  | { type: 'arrived' | 'served', node: NodeId }
+  | { type: 'crew-soon' | 'crew-in' | 'crew-out', node: NodeId }
+  /** A load or a renewable changes by the clock */
+  | { type: 'changed', node: NodeId, amps: number }
+  | { type: 'timer', line: LineId }
+  | { type: 'starting', node: NodeId }
+  | { type: 'full' | 'empty', node: NodeId }
   | { type: 'won' }
   | { type: 'lost', reason: LossReason }
 
@@ -171,6 +239,7 @@ export type LossReason =
   | { kind: 'battery', load: NodeId }
   | { kind: 'flood', box: NodeId }
   | { kind: 'fuses' }
+  | { kind: 'missed', load: NodeId }
 
 export interface SimState {
   /** Steps taken so far */
@@ -182,12 +251,19 @@ export interface SimState {
   selectors: Record<NodeId, number>
   loads: Record<NodeId, LoadState>
   boxes: Record<NodeId, BoxState>
+  stores: Record<NodeId, StoreState>
+  /** Amps renewables and stores feed in; negative while charging */
+  feeds: Record<NodeId, number>
   lines: Record<LineId, LineState>
   devices: Record<LineId, DeviceState>
   stock: number[]
   /** Seconds the grid has been in order */
   stable: number
   trips: number
+  /** Minutes that customers waited for power, added up */
+  waited: number
+  /** Minute at which the last job was done */
+  readyAt?: number
   /** Emptied by the caller */
   events: SimEvent[]
 }
@@ -199,5 +275,7 @@ export type Action =
   | { type: 'inspect', node: NodeId }
   | { type: 'repair', node: NodeId }
   | { type: 'reset-source', node: NodeId }
+  | { type: 'mode', node: NodeId, mode: StoreMode }
+  | { type: 'program', line: LineId, from: number }
 
 export type ActionResult = { ok: true } | { ok: false, reason: string }

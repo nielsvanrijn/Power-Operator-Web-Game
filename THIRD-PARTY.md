@@ -6,7 +6,9 @@ Parts of the interface are adapted from the agent components in Niels' own `ui-v
 | --- | --- |
 | `MimicBoard`, `NodeCard`, `DeviceChip`, `CableLayer`, `CableMeter` | Agent Board, Agent Consensus, Agent Loop |
 | `SupplyRouter`, fuse and position pickers in `InspectorPanel` | Model Router |
+| The bands per source in `SupplyRouter` | Token Flow |
 | `LoadTimeline` | Agent Timing |
+| `DayPlan` | Run Window |
 | `StatusPills`, tripped shield, earthed sites | Taint Flow |
 
 ```text

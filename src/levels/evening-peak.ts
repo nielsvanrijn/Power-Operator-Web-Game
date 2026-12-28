@@ -1,0 +1,61 @@
+import type { LevelDef } from '../sim/types'
+import { at } from './time'
+
+export const eveningPeak: LevelDef = {
+  id: 'evening-peak',
+  number: 6,
+  title: 'Evening Peak',
+  tagline: 'The sun goes down just when everyone comes home',
+  briefing: [
+    'This afternoon there is power to spare. Tonight New Town cooks, the cinema opens and the solar field goes dark, and feeder B cannot carry that on its own.',
+    'There is a battery bank on feeder B. It is nearly empty, so fill it while it is quiet, and keep it for when it counts.',
+  ],
+  lesson: {
+    title: 'Storing power',
+    text: 'Press the battery bank to change what it does. Charging makes it one more customer. Supplying, it feeds in close to the load, so the feeder and the intake carry that much less.',
+  },
+  clock: { start: at(16), end: at(21, 30), rate: 3, waiting: 10 },
+  objectives: [
+    { kind: 'supply', load: 'hospital' },
+    { kind: 'supply', load: 'old-town' },
+    { kind: 'supply', load: 'new-town' },
+    { kind: 'jobs', load: 'cinema' },
+  ],
+  hints: [
+    'Look at the plan: feeder B has room until 18:15. That is when the battery bank has to be full.',
+    'Feeder A has no room for the cinema once Old Town comes home. Turn J1 to B before 19:00.',
+    'A full battery bank lasts two hours. New Town alone just fits on feeder B, so do not start supplying before the cinema opens.',
+  ],
+  size: { wide: [12, 7], tall: [6, 11.2] },
+  nodes: [
+    { id: 'intake', kind: 'source', label: 'Intake', capacity: 120, at: { wide: [0.95, 3.4], tall: [3, 0.7] } },
+    { id: 'hub', kind: 'bus', label: 'Hub', at: { wide: [2.3, 3.4], tall: [3, 2] } },
+    { id: 'bus-a', kind: 'bus', label: 'A', at: { wide: [5.6, 1.9], tall: [1.1, 4.4] } },
+    { id: 'bus-b', kind: 'bus', label: 'B', at: { wide: [5.6, 4.8], tall: [4.9, 4.4] } },
+    { id: 'bus-c', kind: 'bus', label: 'C', at: { wide: [5.6, 6.2], tall: [4.9, 6.85] } },
+    { id: 'J1', kind: 'selector', label: 'J1', common: 'cinema-feed', ports: ['a-cinema', 'b-cinema'], portLabels: ['Feeder A', 'Feeder B'], initial: 0, at: { wide: [8.2, 3.4], tall: [3, 4.4] } },
+    { id: 'hospital', kind: 'load', label: 'Hospital', icon: 'i-lucide-hospital', demand: 25, battery: 30, at: { wide: [10.87, 0.7], tall: [1.1, 10.2] } },
+    { id: 'old-town', kind: 'load', label: 'Old Town', icon: 'i-lucide-house', demand: 15, profile: [[at(16), 15], [at(18, 15), 30], [at(21), 20]], at: { wide: [10.87, 1.9], tall: [1.1, 7.2] } },
+    { id: 'cinema', kind: 'load', label: 'Cinema', icon: 'i-lucide-clapperboard', demand: 20, jobs: [{ from: at(19), to: at(21, 20), minutes: 105 }], at: { wide: [10.87, 3.4], tall: [3, 5.9] } },
+    { id: 'new-town', kind: 'load', label: 'New Town', icon: 'i-lucide-building-2', demand: 20, profile: [[at(16), 20], [at(17, 15), 40], [at(18, 15), 60], [at(20, 45), 35]], at: { wide: [10.87, 4.8], tall: [4.9, 10.2] } },
+    { id: 'solar', kind: 'renewable', label: 'Solar field', icon: 'i-lucide-sun', profile: [[at(16), 25], [at(17, 15), 10], [at(18, 15), 0]], at: { wide: [3.4, 6.2], tall: [3, 9.6] } },
+    { id: 'bank', kind: 'store', label: 'Battery bank', capacity: 60, initial: 15, charging: 30, supply: 30, at: { wide: [8.4, 6.2], tall: [4.9, 8.1] } },
+  ],
+  lines: [
+    { id: 'supply', from: 'intake', to: 'hub', capacity: 125 },
+    { id: 'QA', from: 'hub', to: 'bus-a', capacity: 80, tone: 'blue', device: { kind: 'breaker', label: 'QA', rating: 63, closed: true }, via: { wide: [[2.3, 1.9]], tall: [[1.1, 2]] }, deviceAt: { wide: 0.62, tall: 0.75 } },
+    { id: 'QB', from: 'hub', to: 'bus-b', capacity: 80, tone: 'violet', device: { kind: 'breaker', label: 'QB', rating: 63, closed: true }, via: { wide: [[2.3, 4.8]], tall: [[4.9, 2]] }, deviceAt: { wide: 0.62, tall: 0.75 } },
+    { id: 'hospital-feed', from: 'bus-a', to: 'hospital', capacity: 63, via: { wide: [[5.6, 0.7]], tall: [[0.15, 4.4], [0.15, 9], [1.1, 9]] } },
+    { id: 'old-feed', from: 'bus-a', to: 'old-town', capacity: 63 },
+    { id: 'a-cinema', from: 'bus-a', to: 'J1', capacity: 63, via: { wide: [[5.6, 2.75], [8.2, 2.75]] } },
+    { id: 'b-cinema', from: 'bus-b', to: 'J1', capacity: 63, via: { wide: [[5.6, 4.05], [8.2, 4.05]] } },
+    { id: 'cinema-feed', from: 'J1', to: 'cinema', capacity: 63 },
+    { id: 'new-feed', from: 'bus-b', to: 'new-town', capacity: 100, via: { tall: [[5.87, 4.4], [5.87, 9.2], [4.9, 9.2]] } },
+    { id: 'storage', from: 'bus-b', to: 'bus-c', capacity: 63 },
+    { id: 'solar-feed', from: 'solar', to: 'bus-c', capacity: 63, via: { tall: [[3, 6.85]] } },
+    { id: 'bank-feed', from: 'bus-c', to: 'bank', capacity: 63 },
+  ],
+  hold: 2,
+  par: 0,
+  allowedTrips: 0,
+}

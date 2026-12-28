@@ -1,9 +1,12 @@
 import { computed, inject, onBeforeUnmount, onScopeDispose, provide, ref, type InjectionKey } from 'vue'
-import { apply, createState, DT, grade, lineRatio, oversized, step, timeOf } from '../sim/engine'
+import { minuteOf } from '../sim/clock'
+import { apply, createState, DT, forecast, grade, lineRatio, oversized, step, timeOf } from '../sim/engine'
 import { currentStep } from '../sim/guide'
 import type { Action, LevelDef, SimEvent } from '../sim/types'
-import { recordLoads, type LoadSegment } from './loadHistory'
-import { describe, lineLabel, nodeLabel, type Message } from './messages'
+import { lasting } from './clock'
+import { recordLoads, watchedLines, type LoadSegment } from './loadHistory'
+import { describe, lineLabel, type Message } from './messages'
+import { hasTimers, loadStatus, nextMark } from './plan'
 import { progress, saveWin, startAttempt } from './progress'
 
 export interface LogEntry extends Message { id: number, time: number }
@@ -12,6 +15,13 @@ export interface Alarm { id: string, label: string, icon: string, detail?: strin
 
 /** Longest stretch to catch up on after a stalled frame, in seconds */
 const MAX_CATCH_UP = 0.25
+
+/** How much faster the clock runs while skipping ahead */
+const HURRY = 6
+/** Seconds before something happens at which that stops */
+const NOTICE = 3
+/** What ends it at once */
+const STOPS = new Set<SimEvent['type']>(['trip', 'blow', 'source-trip', 'short', 'smoke', 'crew-soon', 'crew-out', 'full', 'empty'])
 
 const roundTime = (seconds: number) => Math.round(seconds * 10) / 10
 
@@ -23,6 +33,11 @@ export function createGame(level: LevelDef) {
   const refusal = ref<string>()
   const loads = ref<LoadSegment[]>([])
   const trips = ref<{ line: string, at: number }[]>([])
+  /** What the watched lines are going to carry if the board stays as it is */
+  const outlook = ref<LoadSegment[]>([])
+  const hurry = ref(false)
+  const byTimer = hasTimers(level)
+  const watched = watchedLines(level).map(l => l.id)
   const listeners = new Set<(e: SimEvent) => void>()
   const hands = new Set<(action: Action, ok: boolean) => void>()
   let entry = 0
@@ -36,7 +51,12 @@ export function createGame(level: LevelDef) {
     log.value = [{ ...message, id: entry++, time: timeOf(state.value) }, ...log.value].slice(0, 40)
   }
 
+  const lookAhead = () => {
+    if (level.clock) outlook.value = forecast(level, JSON.parse(JSON.stringify(state.value)) as typeof state.value, watched)
+  }
+
   function flush() {
+    const changed = state.value.events.length > 0
     for (const event of state.value.events.splice(0)) {
       const message = describe(level, state.value, event)
       if (message) report(message)
@@ -46,6 +66,7 @@ export function createGame(level: LevelDef) {
       listeners.forEach(run => run(event))
     }
     recordLoads(loads.value, level, state.value)
+    if (changed) lookAhead()
     advance()
   }
 
@@ -54,7 +75,9 @@ export function createGame(level: LevelDef) {
     const result = apply(level, state.value, action)
     refusal.value = result.ok ? undefined : result.reason
     hands.forEach(run => run(action, result.ok))
+    hurry.value = false
     flush()
+    lookAhead()
     return result.ok
   }
 
@@ -67,13 +90,19 @@ export function createGame(level: LevelDef) {
     last = now
     // The clock waits while the guide explains something
     if (phase.value !== 'running' || (lesson.value && !lesson.value.until)) return
-    owed += passed * (progress.relaxed ? 0.5 : 1)
+    owed += passed * (hurry.value ? HURRY : progress.relaxed ? 0.5 : 1)
     while (owed >= DT && phase.value === 'running') {
       owed -= DT
+      const before = nextMark(level, state.value)
       step(level, state.value)
+      const { events } = state.value
+      if (hurry.value && (events.some(e => STOPS.has(e.type) || (e.type === 'served' && !byTimer)) || (!byTimer && before && crossed(before.at - NOTICE)))) hurry.value = false
       flush()
+      if (!hurry.value) owed = Math.min(owed, DT)
     }
   }
+
+  const crossed = (at: number) => at <= timeOf(state.value) && at > timeOf(state.value) - DT
 
   function begin() {
     phase.value = 'running'
@@ -82,7 +111,12 @@ export function createGame(level: LevelDef) {
   }
 
   function start() {
+    // A plan that almost worked is worth keeping
+    const programmed = Object.entries(state.value.devices).flatMap(([line, d]) => d.from === undefined ? [] : [{ line, from: d.from }])
     state.value = createState(level, startAttempt(level.id))
+    programmed.forEach(p => apply(level, state.value, { type: 'program', ...p }))
+    state.value.events = []
+    hurry.value = false
     log.value = []
     loads.value = []
     trips.value = []
@@ -91,7 +125,9 @@ export function createGame(level: LevelDef) {
     owed = 0
     advance(0)
     recordLoads(loads.value, level, state.value)
-    begin()
+    lookAhead()
+    if (level.planFirst) phase.value = 'paused'
+    else begin()
   }
 
   function togglePause() {
@@ -131,11 +167,16 @@ export function createGame(level: LevelDef) {
       const damp = Object.values(s.boxes).some(b => b.leaking) || water > 0.02
       list.push({ id: 'water', label: 'Water', icon: 'i-lucide-droplets', detail: damp ? `${Math.round(water * 100)} % full` : undefined, lit: damp })
     }
-    const battery = level.nodes.find(n => n.kind === 'load' && n.battery)
-    if (battery) {
-      const load = s.loads[battery.id]!
-      list.push({ id: 'battery', label: 'On battery', icon: 'i-lucide-battery-warning', detail: load.supplied ? undefined : `${nodeLabel(level, battery.id)} ${Math.ceil(load.battery)} s`, lit: !load.supplied })
-    }
+    const dark = level.nodes.filter(n => n.kind === 'load' && n.battery && !s.loads[n.id]!.supplied).sort((a, b) => s.loads[a.id]!.battery - s.loads[b.id]!.battery)
+    list.push({ id: 'battery', label: 'On battery', icon: 'i-lucide-battery-warning', detail: dark.map(n => `${n.label} ${lasting(level, s.loads[n.id]!.battery)}`).join(', '), lit: dark.length > 0 })
+    const waiting = level.nodes.flatMap((n) => {
+      if (n.kind !== 'load' || !n.jobs || loadStatus(level, s, n).tone !== 'warn' || s.loads[n.id]!.supplied) return []
+      const minute = minuteOf(level, s)
+      const i = n.jobs.findIndex(j => j.from <= minute && minute < j.to)
+      const slack = n.jobs[i]!.to - minute - (n.jobs[i]!.minutes - s.loads[n.id]!.served[i]!)
+      return [`${n.label}, ${Math.floor(slack)} min to spare`]
+    })
+    list.push({ id: 'waiting', label: 'Waiting', icon: 'i-lucide-hourglass', detail: waiting.join(', '), lit: waiting.length > 0 })
     return list
   })
 
@@ -143,7 +184,12 @@ export function createGame(level: LevelDef) {
 
   return {
     level, state, phase, log, selected, refusal, alarms, powered, loads, trips,
-    lesson, stepAt, steps,
+    lesson, stepAt, steps, outlook, hurry,
+    /** Runs the clock fast until something needs attention */
+    skip() {
+      hurry.value = !hurry.value
+      if (hurry.value && phase.value === 'paused') begin()
+    },
     nextStep: () => advance(stepAt.value + 1),
     endGuide: () => (stepAt.value = steps.length),
     act, start, togglePause, select, report,
