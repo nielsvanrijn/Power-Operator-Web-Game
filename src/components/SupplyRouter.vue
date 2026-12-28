@@ -3,7 +3,7 @@ import { useElementSize } from '@vueuse/core'
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 import { toneColor } from '../composables/parts'
 import { useGame } from '../composables/useGame'
-import { inOrder, objectiveMet } from '../sim/engine'
+import { inOrder, lineRatio, objectiveMet } from '../sim/engine'
 import { traceFeeds } from '../sim/feed'
 import type { LoadDef } from '../sim/types'
 
@@ -34,6 +34,9 @@ const output = computed(() => Math.round(Object.values(state.value.sources).redu
 const capacity = level.nodes.reduce((n, s) => n + (s.kind === 'source' ? s.capacity : 0), 0)
 const met = computed(() => level.objectives.filter(o => objectiveMet(state.value, o)).length)
 const steady = computed(() => inOrder(level, state.value))
+// The load is fine again, but a hot cable still holds up the sign-off
+const cooling = computed(() => met.value === level.objectives.length && !steady.value
+  && level.lines.every(l => lineRatio(level, state.value, l.id) <= 1.000001) && level.lines.some(l => state.value.lines[l.id]!.heat > 1))
 const held = computed(() => Math.min(1, state.value.stable / level.hold))
 
 /* One lane per load, fanning out from the intake */
@@ -116,7 +119,7 @@ onBeforeUnmount(() => clearTimeout(timer))
 
     <div class="mt-3">
       <p class="flex justify-between text-xs tabular-nums" :class="steady ? 'text-highlighted' : 'text-muted'">
-        <span>{{ steady ? 'Stable, keep it there' : `Then hold it stable for ${level.hold} s` }}</span>
+        <span>{{ steady ? 'Stable, keep it there' : cooling ? 'Wait for the hot cable to cool down' : `Then hold it stable for ${level.hold} s` }}</span>
         <span v-if="steady">{{ Math.max(0, level.hold - state.stable).toFixed(1) }} s</span>
       </p>
       <span class="track mt-1.5 block h-1" aria-hidden="true"><span :style="{ '--c': 'var(--ui-success)', 'width': `${held * 100}%` }" /></span>

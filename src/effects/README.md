@@ -4,8 +4,7 @@ Copies from Niels' own `ui-vue` repo (`ui/labs/effects`), taken on 27 December 2
 
 | Folder | Status |
 | --- | --- |
-| `electric-sparks`, `fire-embers`, `water-splash`, `fireworks` | unmodified |
-| `ink-smoke` | unmodified, but still in progress at the source: copy again once it is finished |
+| `electric-sparks`, `fire-embers`, `water-splash`, `fireworks`, `ink-smoke` | unmodified |
 | `hold-button` | one change: the `useElectric` import points to `../electric-sparks/useElectric` |
 
-Not copied: `frost` (planned for the Deep Freeze level, unfinished at the source), and `starlight`, `psychic-force` and `sand-dust`, which have no meaning on a grid.
+Not copied: `frost` (planned for the Deep Freeze level), and `starlight`, `psychic-force` and `sand-dust`, which have no meaning on a grid.

@@ -62,7 +62,7 @@ const started = computed(() => Object.keys(progress.levels).length > 0)
         </li>
       </ol>
       <h2 class="panel-title mt-6 mb-2.5">Shifts</h2>
-      <ul class="grid gap-3 md:grid-cols-3">
+      <ul class="grid gap-3 md:grid-cols-2">
         <li v-for="l in SHIFTS" :key="l.id">
           <ElectricSparks ref="shifts" target=".shift" class="h-full w-full">
             <button type="button" class="shift panel flex size-full flex-col p-1.5 text-left" @click="progress.desk = true; emit('play', l.id)">

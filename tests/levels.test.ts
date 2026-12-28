@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { LEVELS } from '../src/levels'
 import { firstLight } from '../src/levels/first-light'
 import { shortSupply } from '../src/levels/short-supply'
+import { twoHands } from '../src/levels/two-hands'
 import { wetFeet } from '../src/levels/wet-feet'
 import { apply, createState, grade, leakingBox, objectiveMet, overloaded, step, timeOf } from '../src/sim/engine'
 import type { Action, LevelDef, SimState } from '../src/sim/types'
@@ -219,5 +220,70 @@ describe('Wet Feet', () => {
   it('never reports order while something is overloaded', () => {
     const s = createState(l)
     expect(overloaded(l, s)).toBe(false)
+  })
+})
+
+describe('Two Hands', () => {
+  const l = twoHands
+  const start = [select('J1', 0), toggle('Q1'), toggle('Q2')]
+
+  it('is won by joining the halves, one switch at a time', () => {
+    const s = createState(l)
+    act(l, s, ...start)
+    for (const line of ['tie', 'S1', 'S2']) {
+      wait(l, s, 2)
+      act(l, s, toggle(line))
+    }
+    wait(l, s, 20)
+    expect(s.status).toBe('won')
+    expect(grade(l, s).lamps).toBe(3)
+  })
+
+  it('has exactly one arrangement that carries everyone', () => {
+    const wins: string[] = []
+    for (let bits = 0; bits < 64; bits++) {
+      const s = createState(l)
+      const on = (i: number) => bits >> i & 1
+      act(l, s, select('J1', on(0)), ...['Q1', 'Q2', 'tie', 'S1', 'S2'].filter((_, i) => on(i + 1)).map(toggle))
+      wait(l, s, 60)
+      if (s.status === 'won') wins.push([0, 1, 2, 3, 4, 5].map(on).join(''))
+    }
+    expect(wins).toEqual(['011111'])
+  })
+
+  it('relieves a smoking cable once the tie is closed beside it', () => {
+    const s = createState(l)
+    act(l, s, ...start, toggle('S1'), toggle('S2'))
+    wait(l, s, () => s.events.some(e => e.type === 'smoke'))
+    expect(s.events).toContainEqual({ type: 'smoke', line: 'S2' })
+    act(l, s, toggle('tie'))
+    wait(l, s, 20)
+    expect(s.status).toBe('won')
+  })
+
+  it('leaves time to close the second switch to the market', () => {
+    const s = createState(l)
+    act(l, s, ...start, toggle('tie'), toggle('S1'))
+    wait(l, s, 100)
+    expect(s.loss).toEqual({ kind: 'burnt', line: 'S1' })
+    expect(timeOf(s)).toBeGreaterThan(5)
+  })
+
+  it('trips a generator that gets the whole town, and recovers', () => {
+    const s = createState(l)
+    act(l, s, select('J1', 0), toggle('tie'), toggle('S1'), toggle('S2'), toggle('Q1'))
+    wait(l, s, () => s.trips > 0)
+    expect(s.devices.Q1!.tripped).toBe(true)
+    act(l, s, toggle('Q1'), toggle('Q1'), toggle('Q2'))
+    const back = timeOf(s)
+    wait(l, s, 60)
+    expect(s.status).toBe('won')
+    expect(timeOf(s) - back).toBeLessThan(12)
+  })
+
+  it('is lost when the hospital battery runs out', () => {
+    const s = createState(l)
+    wait(l, s, 100)
+    expect(s.loss).toEqual({ kind: 'battery', load: 'hospital' })
   })
 })

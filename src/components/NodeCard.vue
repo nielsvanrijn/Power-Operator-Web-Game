@@ -11,6 +11,7 @@ const { level, state } = useGame()
 const size = computed(() => nodeSize(props.node, props.layout))
 const tall = computed(() => props.layout === 'tall')
 const source = computed(() => state.value.sources[props.node.id])
+const strained = computed(() => props.node.kind === 'source' && source.value!.output > props.node.capacity * 1.000001)
 const load = computed(() => state.value.loads[props.node.id])
 const box = computed(() => state.value.boxes[props.node.id])
 
@@ -41,13 +42,13 @@ const boxState = computed(() => {
 </script>
 
 <template>
-  <span v-if="node.kind === 'source'" class="part-card relative flex items-center gap-2 px-2.5 pb-1" :data-tone="source!.tripped ? 'bad' : undefined" :style="{ width: `${size[0]}px`, height: `${size[1]}px` }">
-    <UIcon name="i-lucide-utility-pole" class="size-4 shrink-0 text-highlighted" />
+  <span v-if="node.kind === 'source'" class="part-card relative flex items-center gap-2 px-2.5 pb-1" :data-tone="source!.tripped ? 'bad' : strained ? 'warn' : undefined" :style="{ width: `${size[0]}px`, height: `${size[1]}px` }">
+    <UIcon :name="node.icon ?? 'i-lucide-utility-pole'" class="size-4 shrink-0 text-highlighted" />
     <span class="min-w-0 text-left whitespace-nowrap">
       <span class="block text-xs leading-[15px] font-medium text-highlighted">{{ node.label }}</span>
       <span class="block text-[11px] leading-[14px] text-muted tabular-nums">
         <b v-if="source!.tripped" class="font-medium text-error">Tripped</b>
-        <template v-else>{{ Math.round(source!.output) }} / {{ node.capacity }} A</template>
+        <span v-else :class="strained && 'font-medium text-warning'">{{ Math.round(source!.output) }} / {{ node.capacity }} A</span>
       </span>
     </span>
     <span class="track absolute inset-x-2.5 bottom-1 h-[3px]" aria-hidden="true"><span :style="{ width: `${Math.min(1, source!.output / node.capacity) * 100}%` }" /></span>

@@ -6,10 +6,11 @@ import { junctions } from './training/junctions'
 import { leaks } from './training/leaks'
 import { overload } from './training/overload'
 import { powerOn } from './training/power-on'
+import { twoHands } from './two-hands'
 import { wetFeet } from './wet-feet'
 
 export const TRAINING = [powerOn, junctions, overload, fuses, leaks]
-export const SHIFTS = [firstLight, shortSupply, wetFeet]
+export const SHIFTS = [firstLight, shortSupply, wetFeet, twoHands]
 /** In the order they are meant to be played */
 export const LEVELS: LevelDef[] = [...TRAINING, ...SHIFTS]
 

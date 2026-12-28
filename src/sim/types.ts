@@ -12,7 +12,7 @@ interface NodeBase {
   at: PerLayout<Point>
 }
 
-export interface SourceDef extends NodeBase { kind: 'source', capacity: number }
+export interface SourceDef extends NodeBase { kind: 'source', icon?: string, capacity: number }
 /** Joins everything connected to it */
 export interface BusDef extends NodeBase { kind: 'bus' }
 /** Joins `common` to one of `ports` */

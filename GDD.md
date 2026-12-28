@@ -103,7 +103,7 @@ In the shifts each level introduces one idea and combines it with the previous o
 | 1 | **First Light** | Route power through the right junctions, around two earthed sites | playable |
 | 2 | **Short Supply** | Divide loads over limited cables and fit the right fuse in each holder | playable |
 | 3 | **Wet Feet** | A leaking junction box shorts a ring: find, isolate, reroute, pump dry, repair | playable |
-| 4 | **Two Hands** | Two generators; parallel cables share load, so one overloaded line can be relieved | idea |
+| 4 | **Two Hands** | Two generators; parallel cables share load, so one overloaded line can be relieved | playable |
 | 5 | **Evening Peak** | Demand changes through the shift; reroute without dropping a critical load | idea |
 | 6 | **First to Trip** | Selectivity: choose ratings so a fault takes out one street, not the town | idea |
 | 7 | **Cold Start** | Restart a dead grid from one small generator; motors draw extra on starting | idea |

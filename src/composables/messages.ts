@@ -59,7 +59,9 @@ export function explainLoss(level: LevelDef, loss: LossReason): { title: string,
       return {
         title: 'Cable burned through',
         cause: `The cable at ${lineLabel(level, loss.line)} carried more than it can take for too long.`,
-        tip: 'Compare the load with the cable rating, and fit a fuse no larger than the cable. At the first smoke, open the breaker.',
+        tip: level.fuseStock
+          ? 'Compare the load with the cable rating, and fit a fuse no larger than the cable. At the first smoke, open the breaker.'
+          : 'At the first smoke, close a second path beside the cable so they share the load, or open its switch.',
       }
     case 'battery':
       return {
