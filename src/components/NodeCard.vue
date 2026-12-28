@@ -14,18 +14,21 @@ const source = computed(() => state.value.sources[props.node.id])
 const load = computed(() => state.value.loads[props.node.id])
 const box = computed(() => state.value.boxes[props.node.id])
 
-/** The solid line runs from the common cable to the chosen one, the others stay dashed */
+/** A fixed arm on the common cable and one that swings to the chosen cable; the others stay dashed */
 const knob = computed(() => {
   const n = props.node
   if (n.kind !== 'selector') return
-  const to = (id: string) => {
+  const angle = (id: string) => {
     const [x, y] = leaves(level, level.lines.find(l => l.id === id)!, n.id, props.layout)
-    return { x: 24 + x * 24, y: 24 + y * 24 }
+    return Math.atan2(y, x) * 180 / Math.PI
   }
+  const common = angle(n.common)
+  // Counted from the common cable, so the arm never swings across it
+  const ports = n.ports.map(id => common + (angle(id) - common + 360) % 360)
   const at = state.value.selectors[n.id]!
   const line = level.lines.find(l => l.id === n.common)!
   const live = state.value.lines[n.common]!.hot[line.from === n.id ? 0 : 1]
-  return { common: to(n.common), chosen: to(n.ports[at]!), rest: n.ports.filter((_, i) => i !== at).map(to), live }
+  return { common, chosen: ports[at]!, ports, live }
 })
 
 const boxState = computed(() => {
@@ -53,10 +56,12 @@ const boxState = computed(() => {
   <span v-else-if="node.kind === 'bus'" class="part-card flex items-center justify-center rounded-full text-xs font-medium text-highlighted" :style="{ width: `${size[0]}px`, height: `${size[1]}px` }">{{ node.label }}</span>
 
   <span v-else-if="node.kind === 'selector'" class="part-card relative block rounded-full" :style="{ width: `${size[0]}px`, height: `${size[1]}px`, color: knob!.live ? color : 'var(--ui-text-highlighted)' }">
-    <svg viewBox="0 0 48 48" class="block size-12" fill="none" stroke-linejoin="round" aria-hidden="true">
-      <path v-for="(p, i) in knob!.rest" :key="i" :d="`M24 24L${p.x} ${p.y}`" class="knob-rest" />
-      <path :d="`M${knob!.common.x} ${knob!.common.y}L24 24L${knob!.chosen.x} ${knob!.chosen.y}`" class="knob-halo" />
-      <path :d="`M${knob!.common.x} ${knob!.common.y}L24 24L${knob!.chosen.x} ${knob!.chosen.y}`" class="knob-line" />
+    <svg viewBox="0 0 48 48" class="block size-12" fill="none" stroke-linecap="round" aria-hidden="true">
+      <path v-for="p in knob!.ports" :key="p" d="M24 24H48" class="knob-rest" :class="{ 'knob-taken': p === knob!.chosen }" :style="{ rotate: `${p}deg` }" />
+      <g v-for="part in ['knob-halo', 'knob-line']" :key="part" :class="part">
+        <path d="M24 24H48" :style="{ rotate: `${knob!.common}deg` }" />
+        <path d="M24 24H48" class="knob-arm" :style="{ rotate: `${knob!.chosen}deg` }" />
+      </g>
       <circle cx="24" cy="24" r="4" class="knob-hub" />
     </svg>
     <span class="knob-label absolute -left-3 rounded-[5px] px-1.5 text-[11px] leading-[18px] font-medium text-highlighted" :class="tall ? '-bottom-2.5' : '-top-2.5'">{{ node.label }}</span>
@@ -125,10 +130,15 @@ const boxState = computed(() => {
   box-shadow: var(--pw-raise);
 }
 
-.knob-line { stroke: currentColor; stroke-width: 2.5; }
-.knob-halo { stroke: currentColor; stroke-width: 9; stroke-opacity: 0.16; }
-.knob-rest { stroke: var(--pw-dead); stroke-width: 1.5; stroke-dasharray: 2 4; }
-.knob-hub { fill: var(--pw-box); stroke: currentColor; stroke-width: 2; }
+.knob-line, .knob-halo { stroke: currentColor; transition: stroke 240ms ease; }
+.knob-line { stroke-width: 2.5; }
+.knob-halo { stroke-width: 9; opacity: 0.16; }
+.knob-line path, .knob-halo path, .knob-rest { transform-origin: 24px 24px; }
+/* Runs past the contact a little and settles, like a heavy blade */
+.knob-arm { transition: rotate 420ms cubic-bezier(0.34, 1.45, 0.5, 1); }
+.knob-rest { stroke: var(--pw-dead); stroke-width: 1.5; stroke-linecap: butt; stroke-dasharray: 2 4; transition: opacity 200ms ease 160ms; }
+.knob-taken { opacity: 0; }
+.knob-hub { fill: var(--pw-box); stroke: currentColor; stroke-width: 2; transition: stroke 240ms ease; }
 .knob-label { background: #3a3a3e; }
 
 .box-water {
