@@ -119,7 +119,9 @@ export function explainLoss(level: LevelDef, loss: LossReason): { title: string,
       return {
         title: `${nodeLabel(level, loss.load)} went dark`,
         cause: 'It was without power for longer than it can take.',
-        tip: level.waves
+        tip: level.night
+          ? 'It has 45 minutes. Switch its breaker back on first, or turn J1 to the side that still has power.'
+          : level.waves
           ? 'The generator keeps one customer going. Repair the box of whoever is still dark, and turn the junction before a battery runs out.'
           : level.nodes.filter(n => n.kind === 'load' && n.battery).length > 1
           ? 'More than one customer has a deadline here. Clear what tripped first, then switch on again.'

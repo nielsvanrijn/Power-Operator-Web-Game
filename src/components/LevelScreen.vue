@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
-import { stamp } from '../composables/clock'
+import { points, stamp } from '../composables/clock'
 import { progress } from '../composables/progress'
 import { createGame, provideGame } from '../composables/useGame'
 import { useSound } from '../composables/useSound'
 import { timeOf } from '../sim/engine'
+import { scoreOf } from '../sim/score'
 import type { LevelDef } from '../sim/types'
 import BriefingDialog from './BriefingDialog.vue'
 import EventLog from './EventLog.vue'
@@ -86,8 +87,10 @@ onBeforeUnmount(() => {
     <header class="flex items-center sm:gap-1.5">
       <UButton icon="i-lucide-arrow-left" color="neutral" variant="ghost" aria-label="Back to the desk" @click="emit('leave')" />
       <h1 class="mr-2 min-w-0 truncate text-sm leading-6 sm:text-[15px] sm:leading-6 font-medium text-highlighted">
-        {{ level.title }}
+        <template v-if="level.night"><span class="max-sm:hidden">{{ level.title }}</span><span class="sm:hidden">Night</span> {{ level.night.number }}</template>
+        <template v-else>{{ level.title }}</template>
       </h1>
+      <span v-if="level.night" class="pill shrink-0 tabular-nums max-sm:bg-transparent max-sm:px-0" aria-label="Score" role="status" aria-live="off"><UIcon name="i-lucide-trophy" class="size-3 shrink-0 max-[389px]:hidden" />{{ points(scoreOf(level, state).total) }}</span>
       <span class="ml-auto flex items-center rounded-lg sm:gap-1.5" data-guide="clock">
         <span class="min-w-12 pr-1 text-right text-[15px] font-medium tabular-nums text-highlighted" role="timer" :aria-label="`${level.clock ? 'Time' : 'Shift time'} ${stamp(level, timeOf(state))}`">{{ stamp(level, timeOf(state)) }}</span>
         <UButton

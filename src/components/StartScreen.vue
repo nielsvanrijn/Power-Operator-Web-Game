@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, useTemplateRef } from 'vue'
 import { play } from '../audio/player'
-import { clock } from '../composables/clock'
+import { clock, points } from '../composables/clock'
 import { clearProgress, progress } from '../composables/progress'
 import ElectricSparks from '../effects/electric-sparks/ElectricSparks.vue'
 import HoldButton from '../effects/hold-button/HoldButton.vue'
 import { LEVELS, SHIFTS, TRAINING } from '../levels'
+import { NIGHT_ID } from '../levels/night-shift'
 import CableLayer from './CableLayer.vue'
 
 const emit = defineEmits<{ play: [id: string] }>()
@@ -23,6 +24,7 @@ function flip() {
 }
 
 const next = computed(() => LEVELS.find(l => !progress.levels[l.id]?.lamps)?.id)
+const topScore = computed(() => Math.max(0, ...Object.values(progress.nights.scores)))
 const done = (id: string) => !!progress.levels[id]?.lamps
 const started = computed(() => Object.keys(progress.levels).length > 0)
 </script>
@@ -68,7 +70,7 @@ const started = computed(() => Object.keys(progress.levels).length > 0)
       <ul class="grid gap-3 md:grid-cols-2">
         <li v-for="l in SHIFTS" :key="l.id">
           <ElectricSparks ref="shifts" target=".shift" class="h-full w-full">
-            <button type="button" class="shift panel flex size-full flex-col p-1.5 text-left" @click="progress.desk = true; emit('play', l.id)">
+            <button type="button" class="shift panel flex size-full flex-col p-1.5 text-left" @click="progress.desk = true; emit('play', l.night ? `${NIGHT_ID}/${progress.nights.night}` : l.id)">
               <span class="shift-board well block w-full p-3" aria-hidden="true">
                 <svg :viewBox="`0 0 ${l.size.wide[0] * 40} ${l.size.wide[1] * 36}`" class="block h-28 w-full md:h-36">
                   <CableLayer :level="l" layout="wide" :ux="40" :uy="36" :lit="progress.desk" />
@@ -84,7 +86,8 @@ const started = computed(() => Object.keys(progress.levels).length > 0)
                 </span>
                 <span class="mt-0.5 text-[13px]/5 text-muted">{{ l.tagline }}</span>
                 <span class="mt-auto flex items-center gap-1.5 pt-3.5 text-xs font-medium text-highlighted">
-                  <UIcon name="i-lucide-play" class="size-3.5" :class="l.id === next && 'text-primary'" />{{ progress.levels[l.id]?.lamps ? 'Run again' : 'Start shift' }}
+                  <UIcon name="i-lucide-play" class="size-3.5" :class="l.id === next && 'text-primary'" />{{ l.night ? `Night ${progress.nights.night}` : progress.levels[l.id]?.lamps ? 'Run again' : 'Start shift' }}
+                  <span v-if="l.night && topScore" class="ml-auto font-normal tabular-nums text-muted">Best score {{ points(topScore) }}</span>
                   <span v-if="progress.levels[l.id]?.lamps && !l.clock" class="ml-auto font-normal tabular-nums text-muted">Best {{ clock(progress.levels[l.id]!.time) }}</span>
                 </span>
               </span>

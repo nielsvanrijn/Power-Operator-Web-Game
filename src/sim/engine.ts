@@ -3,6 +3,7 @@ import { capacityOf, chillerOf, COOLING, coolingOn, isFrozen } from './cooling'
 import { alone, COLLAPSE, flywheelOf, inBand, NORMAL_HZ, spin } from './frequency'
 import { ARC_AFTER, ARCS_FROM, GUARD_TIME, heardBy, loadOf, TEST_TIME } from './joints'
 import { conducts, joined, passes, solve, SHORT_AT, type Flows } from './network'
+import { goalPoints, scoreOf } from './score'
 import type { Action, ActionResult, ChillerDef, FuseNeed, LevelDef, LineDef, LineId, LoadDef, LossReason, NodeId, Objective, SimState, StoreDef } from './types'
 
 export { DT, timeOf }
@@ -60,6 +61,8 @@ export function createState(level: LevelDef, seed = 0): SimState {
     hz: NORMAL_HZ,
     strayed: 0,
     led: true,
+    delivered: 0,
+    repairs: 0,
     waited: 0,
     events: [],
   }
@@ -145,6 +148,7 @@ function perform(level: LevelDef, state: SimState, action: Action): ActionResult
       if (!box || refusal) return no(refusal ?? 'Nothing to repair.')
       box.leaking = false
       box.repaired = true
+      state.repairs++
       state.events.push({ type: 'repaired', node: action.node })
       return { ok: true }
     }
@@ -320,6 +324,7 @@ function passTime(level: LevelDef, state: SimState, seconds: number) {
     const i = jobNow(n, state, now)
     const waits = n.jobs ? i >= 0 : demandOf(level, state, n) > 0
     if (waits && !load.supplied) state.waited += minutes
+    if (load.supplied && !n.bank) state.delivered += demandOf(level, state, n) * minutes / 60
     if (i < 0) continue
     const job = n.jobs![i]!
     if (load.supplied) load.served[i]! += minutes
@@ -589,7 +594,7 @@ function breakWaves(level: LevelDef, state: SimState) {
     if (state.tick !== Math.round(level.waves!.at[i]! / DT)) return
     const box = state.boxes[node]!
     // No lid to lift: everyone saw it happen
-    Object.assign(box, { leaking: true, inspected: true, water: box.water + level.waves!.fills })
+    Object.assign(box, { leaking: true, inspected: true, repaired: false, water: box.water + level.waves!.fills })
     state.events.push({ type: 'wave', node })
   })
 }
@@ -701,7 +706,7 @@ export interface Grade { lamps: 1 | 2 | 3, clean: boolean, fast: boolean }
 export function grade(level: LevelDef, state: SimState): Grade {
   const clean = state.trips <= level.allowedTrips && !state.wasted && !state.strayed
   const { waiting, ready, spare } = level.clock ?? {}
-  const fast = waiting !== undefined
+  const fast = level.night ? scoreOf(level, state).total >= goalPoints(level) : waiting !== undefined
     ? state.waited <= waiting + 1e-3
     : spare !== undefined ? state.stores[tankOf(level)!.id]!.charge >= spare : ready !== undefined ? (state.readyAt ?? Infinity) <= ready : timeOf(state) <= level.par
   return { lamps: (1 + Number(clean) + Number(fast)) as Grade['lamps'], clean, fast }

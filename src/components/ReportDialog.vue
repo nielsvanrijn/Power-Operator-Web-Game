@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
-import { clock, minutesLabel, timeOfDay } from '../composables/clock'
+import { clock, minutesLabel, points, timeOfDay } from '../composables/clock'
 import { explainLoss } from '../composables/messages'
 import { useGame } from '../composables/useGame'
 import Fireworks from '../effects/fireworks/Fireworks.vue'
 import { numberOf } from '../levels'
 import { grade, tankOf, timeOf } from '../sim/engine'
 import { flywheelOf } from '../sim/frequency'
+import { goalPoints, scoreOf } from '../sim/score'
 import type { LevelDef } from '../sim/types'
 import DeskDialog from './DeskDialog.vue'
+import ScoreCard from './ScoreCard.vue'
 
 const props = defineProps<{ next?: LevelDef }>()
 const emit = defineEmits<{ retry: [], next: [], leave: [] }>()
@@ -20,11 +22,12 @@ const loss = state.value.loss && explainLoss(level, state.value.loss)
 const time = timeOf(state.value)
 
 const done = level.training ? 'Training completed' : 'Shift completed'
-const onward = computed(() => props.next?.training ? 'Next training' : level.training ? 'Go to the shifts' : 'Next shift')
+const onward = computed(() => props.next?.training ? 'Next training' : level.night ? 'Next night' : level.training ? 'Go to the shifts' : 'Next shift')
 
 /** What the third lamp is for */
 const third = computed(() => {
   const { waiting, ready, spare } = level.clock ?? {}
+  if (level.night) return { text: `At least ${points(goalPoints(level))} points`, detail: points(scoreOf(level, state.value).total) }
   if (spare !== undefined) {
     const tank = tankOf(level)!
     const { charge } = state.value.stores[tank.id]!
@@ -44,7 +47,7 @@ const clean = computed(() => {
     detail: wasted ? `${count(trips)}, ${wasted} wasted` : count(trips),
   }
 })
-const count = (n: number) => level.storm ? `${n} blown ${n === 1 ? 'fuse' : 'fuses'}` : `${n} ${n === 1 ? 'trip' : 'trips'}`
+const count = (n: number) => level.fuseStock ? `${n} blown ${n === 1 ? 'fuse' : 'fuses'}` : `${n} ${n === 1 ? 'trip' : 'trips'}`
 const rows = computed(() => level.training ? level.training.learned.map(text => ({ done: true, text, detail: undefined })) : [
   { done: true, text: 'Shift completed', detail: undefined },
   { done: result.clean, ...clean.value },
@@ -96,6 +99,7 @@ onBeforeUnmount(() => timers.forEach(clearTimeout))
         <p class="mt-1 text-[13px]/5.5">{{ loss!.tip }}</p>
       </div>
     </template>
+    <ScoreCard v-if="level.night" />
     <div class="mt-6 flex flex-wrap gap-2">
       <UButton v-if="won && next" :label="onward" trailing-icon="i-lucide-arrow-right" size="lg" color="neutral" autofocus @click="emit('next')" />
       <UButton :label="won ? 'Run it again' : 'Try again'" icon="i-lucide-rotate-ccw" size="lg" color="neutral" :variant="won && next ? 'subtle' : 'solid'" :autofocus="!(won && next)" @click="emit('retry')" />

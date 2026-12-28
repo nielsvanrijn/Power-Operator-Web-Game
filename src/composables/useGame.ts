@@ -5,13 +5,14 @@ import { apply, createState, DT, forecast, grade, lineRatio, oversized, step, ti
 import { alone, COLLAPSE, flywheelOf, inBand, NORMAL_HZ } from '../sim/frequency'
 import { currentStep } from '../sim/guide'
 import { GUARD_TIME } from '../sim/joints'
+import { scoreOf } from '../sim/score'
 import type { Action, LevelDef, SimEvent } from '../sim/types'
 import { lasting } from './clock'
 import { balanceOf, hzLabel, minutesInBand } from './frequency'
 import { recordLoads, watchedLines, type LoadSegment } from './loadHistory'
 import { describe, lineLabel, partLabel, type Message } from './messages'
 import { hasTimers, loadStatus, nextMark } from './plan'
-import { progress, saveWin, startAttempt } from './progress'
+import { progress, saveScore, saveWin, startAttempt } from './progress'
 
 export interface LogEntry extends Message { id: number, time: number }
 export interface Selection { kind: 'node' | 'line', id: string }
@@ -25,7 +26,7 @@ const HURRY = 6
 /** Seconds before something happens at which that stops */
 const NOTICE = 3
 /** What ends it at once */
-const STOPS = new Set<SimEvent['type']>(['strike', 'trip', 'blow', 'source-trip', 'short', 'smoke', 'crew-soon', 'crew-out', 'link-out', 'strayed', 'full', 'empty', 'icing', 'frozen'])
+const STOPS = new Set<SimEvent['type']>(['strike', 'wave', 'trip', 'blow', 'source-trip', 'short', 'smoke', 'crew-soon', 'crew-out', 'link-out', 'strayed', 'full', 'empty', 'icing', 'frozen'])
 
 /** Seconds of coolant from which it is a fault */
 const COOLANT_LOW = 12
@@ -48,6 +49,8 @@ export function createGame(level: LevelDef) {
   const hzTrack = ref<[number, number][]>([])
   const hzAhead = ref<[number, number][]>([])
   const wheel = flywheelOf(level)
+  /** Best score for this night before the run that just ended */
+  const bestBefore = ref<number>()
   const hurry = ref(false)
   const byTimer = hasTimers(level)
   const watched = watchedLines(level).map(l => l.id)
@@ -81,7 +84,10 @@ export function createGame(level: LevelDef) {
       if (message) report(message)
       if (event.type === 'trip' || event.type === 'blow') trips.value.push({ line: event.line, at: timeOf(state.value) })
       if (event.type === 'won') saveWin(level.id, grade(level, state.value).lamps, roundTime(timeOf(state.value)))
-      if (event.type === 'won' || event.type === 'lost') phase.value = 'over'
+      if (event.type === 'won' || event.type === 'lost') {
+        phase.value = 'over'
+        if (level.night) bestBefore.value = saveScore(level.night.number, scoreOf(level, state.value).total)
+      }
       listeners.forEach(run => run(event))
     }
     recordLoads(loads.value, level, state.value)
@@ -223,7 +229,7 @@ export function createGame(level: LevelDef) {
 
   return {
     level, state, phase, log, selected, refusal, alarms, powered, loads, trips,
-    lesson, stepAt, steps, outlook, hurry, hzTrack, hzAhead,
+    lesson, stepAt, steps, outlook, hurry, hzTrack, hzAhead, bestBefore,
     /** Runs the clock fast until something needs attention */
     skip() {
       hurry.value = !hurry.value

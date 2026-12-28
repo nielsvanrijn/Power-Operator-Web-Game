@@ -23,7 +23,7 @@ The simulation runs in fixed steps of 0.1 s, uses no random numbers and no wall-
 - **Shorts** draw thousands of amps. The smallest protection upstream of the fault opens at once, and two fuses of the same size on that path melt together; if there is none, the source itself trips. Closing onto a short trips again.
 - **Junctions** join one common cable to one of several outgoing cables. A path exists only if the junctions at both ends point at it.
 - **Water** raises the level in a leaking junction box. Above 60 % a live box shorts. A dead box can be pumped dry and repaired; a live box cannot be opened.
-- **Waves** half fill one box after another and leave it leaking, in plain sight: the box shows its water level from then on. The seed picks one of a few fixed orders. A pump station with a hose dries one box at a time, the one the hose lies in.
+- **Waves** half fill one box after another and leave it leaking, in plain sight: the box shows its water level from then on. The seed picks one of a few fixed orders. In a shift with a clock they only come at **high water**, which is on the plan. A pump station with a hose dries one box at a time, the one the hose lies in.
 - **The clock.** Some shifts run by the time of day, a few minutes to the second, and last until a fixed hour. Demand, sun and wind then follow a profile that is on the plan from the start: nothing comes as a surprise.
 - **Jobs** are customers that need power for so many minutes between two times. Interrupting one is allowed, but once the time left is shorter than the power it still needs, it is missed.
 - **Crews** come and go by the clock. Their cable is an ordinary one until they arrive, and earthed while they are there.
@@ -37,6 +37,7 @@ The simulation runs in fixed steps of 0.1 s, uses no random numbers and no wall-
 - **Outages** of a source by the plan are on the plan from the start, with the time it comes back.
 - **Generators** supply a fixed current as long as there is fuel, and cannot store any.
 - **Motors** draw a multiple of their normal current for the first seconds, every time power comes back.
+- **Generated nights** follow entirely from their number: the storm, the high water, the crew, the ferry and the demand, and whether the night is calm, busy or rough. The same number is the same night for everyone, down to the last branch, and does not change with the attempts.
 - **Loose clamps** look like any other joint and arc only while they carry enough current. A breaker hears an arc anywhere on what it feeds, never where, and opens if it goes on. A joint that carries that current in silence for a moment is sound, and the board marks it. A load bank adds the current for such a test.
 - **New clamps** go on a dead joint that is open on both sides. There are only a few, and the seed picks which joints are loose.
 
@@ -70,6 +71,8 @@ The simulation runs in fixed steps of 0.1 s, uses no random numbers and no wall-
 **Lose** when a cable burns through, a backup battery runs empty, a cellar floods, a job runs out of time, the frequency reaches 48 or 52 Hz, or the remaining fuses or clamps can no longer solve the level. Every loss names its cause and gives one concrete tip; a retry is one press away. A tripped breaker alone never ends a shift.
 
 **Grade**, up to three lamps: shift completed, clean work (no more trips and blown fuses than the level allows, no clamp wasted on a sound joint, and the frequency always between 49 and 51 Hz), and finished under par time. Shifts with a clock always last as long, so there the third lamp asks for something else, such as customers that hardly had to wait, or coolant or fuel left in the tank.
+
+**Score**, only in Night Shift: a point for every Ah that reaches a customer, 40 for a finished job or a repaired box, and 10 off for every trip. The third lamp asks for 96 % of what the night is worth at most, which is everyone supplied all night and one trip per branch. The score runs along at the top of the screen, counts for a lost night too, up to that moment, and the best one is kept for every night.
 
 ## What the effects mean
 
@@ -127,7 +130,7 @@ A quiet, modern control room in the style of the agent components from `ui-vue`:
 - **Board** (after Agent Board, Agent Consensus and Agent Loop): cards joined by cables that meet them in a port. Each feeder has its own colour, which everything behind it takes over, so a rerouted load visibly changes hands. A wider glow and faster pulses mean more current; hollow ports are dead.
 - **Work order** (after Model Router): the total load fans out to the customers, and a branch lights up once it has power.
 - **Load** (after Agent Timing): what each breaker and fuse carried during the shift, with its limit as a dotted line, overload hatched and trips crossed.
-- **Day plan** (after Run Window): in shifts with a clock, a lane for every crew, storm, job and profile, with the load of each breaker below it on the same time axis. The dashed part is a forecast: what the breaker will carry if the board stays as it is. Timers are bars that can be dragged, and the forecast moves along.
+- **Day plan** (after Run Window): in shifts with a clock, a lane for every crew, storm, high water, job and profile, with the load of each breaker below it on the same time axis. The dashed part is a forecast: what the breaker will carry if the board stays as it is. Timers are bars that can be dragged, and the forecast moves along.
 - **Frequency**: on an island, a lane between the plan and the breakers draws the frequency so far, with the same dashed forecast. The band to stay in is marked, and a cross shows where everything would shut down.
 - **Energy spread** (after Token Flow): with more than one origin, the work order shows bands from each source, field and bank to the customers, as wide as their current.
 - **Faults** (after Taint Flow): one pill per kind of trouble, a shield on whatever opened, and a red dashed edge around earthed sites.
@@ -144,7 +147,7 @@ The sources and their licence are in [THIRD-PARTY.md](THIRD-PARTY.md).
 
 ## Teaching
 
-Fourteen short training levels introduce the parts one by one, and with them the panels around the board. A guide points at one thing at a time: it explains with the clock stopped, or asks for an action and moves on once the board shows the result. Where time would run out while someone is still reading, the clock waits for that action too. Working ahead is fine, the guide skips what is already done, and it can be closed. Training has no lamps, only a list of what was learned.
+Fifteen short training levels introduce the parts one by one, and with them the panels around the board. A guide points at one thing at a time: it explains with the clock stopped, or asks for an action and moves on once the board shows the result. Where time would run out while someone is still reading, the clock waits for that action too. Working ahead is fine, the guide skips what is already done, and it can be closed. Training has no lamps, only a list of what was learned.
 
 | Training | Parts | Panels |
 | --- | --- | --- |
@@ -162,6 +165,7 @@ Fourteen short training levels introduce the parts one by one, and with them the
 | 12 **Arcs** | clamp joint, load bank, a breaker that hears an arc | faults, replacing in the details |
 | 13 **One Hose** | pump station with a hose, two wet boxes | – |
 | 14 **Flywheel** | flywheel, a source that goes out, wind and a bank in balance | frequency |
+| 15 **Open ring** | a ring in a storm: where to open it, and when to close it | faults |
 
 Each shift names the training that prepares for it, and its briefing offers that one as long as it has not been done.
 
@@ -184,7 +188,7 @@ In the shifts each level introduces one idea and combines it with the previous o
 | 11 | **Loose Contact** | An intermittent fault: arcing shows up only under load, so test section by section | playable |
 | 12 | **Salt Storm** | Wet Feet at scale: several leaks, one pump, and a choice about who goes dark first | playable |
 | 13 | **Island Mode** | The mainland cable is out for a night; balance wind, a battery and flexible work on a flywheel | playable |
-| 14 | **Night Shift** | A long shift from generated faults, seeded, to replay for a score | idea |
+| 14 | **Night Shift** | A whole night from generated faults, another one for every number, to replay for a score | playable |
 
 ## Outside the first version
 

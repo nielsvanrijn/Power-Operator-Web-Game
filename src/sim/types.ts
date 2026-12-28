@@ -156,6 +156,8 @@ export interface StormDef {
 
 /** Waves over the quay: each half fills a box and leaves it leaking, in plain sight */
 export interface WavesDef {
+  /** When they can be expected, for the plan */
+  during?: Span
   /** In seconds */
   at: number[]
   /** Which box, in that order; the seed picks one of these lists */
@@ -191,6 +193,8 @@ export interface LevelDef {
   loose?: { orders: NodeId[][], clamps: number }
   storm?: StormDef
   clock?: ClockDef
+  /** Generated from its number, and played for points */
+  night?: { number: number, temper: string }
   /** The clock waits until the player starts it */
   planFirst?: boolean
   /** Seconds everything has to stay in order */
@@ -398,6 +402,9 @@ export interface SimState {
   strayed: number
   /** Whether a source keeps the flywheel at speed */
   led: boolean
+  /** Ah that reached customers, and boxes repaired */
+  delivered: number
+  repairs: number
   /** Minutes that customers waited for power, added up */
   waited: number
   /** Minute at which the last job was done */

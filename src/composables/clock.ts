@@ -7,6 +7,9 @@ export function clock(seconds: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
+/** 1034 → 1,034 */
+export const points = (n: number) => n.toLocaleString('en-US')
+
 /** Minutes since midnight → 09:05, going round after a day */
 export function timeOfDay(minute: number) {
   const m = Math.floor(minute + 1e-6) % 1440

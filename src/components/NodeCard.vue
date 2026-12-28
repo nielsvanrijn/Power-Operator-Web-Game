@@ -142,7 +142,7 @@ const boxState = computed(() => {
 
   <span v-else-if="node.kind === 'box'" class="part-card relative block overflow-hidden px-2.5 pt-2 text-left" :data-tone="box!.inspected && box!.leaking ? 'water' : undefined" :style="{ width: `${size[0]}px`, height: `${size[1]}px` }">
     <span v-if="box!.inspected && box!.water > 0.02" class="box-water absolute inset-x-0 bottom-0" :style="{ height: `${box!.water * 100}%` }" aria-hidden="true" />
-    <span class="relative flex items-center gap-1.5 text-xs leading-4 font-medium text-highlighted">
+    <span class="relative flex items-center text-xs leading-4 font-medium whitespace-nowrap text-highlighted" :class="tall ? 'gap-1' : 'gap-1.5'">
       <UIcon name="i-lucide-package" class="size-3.5 shrink-0" />{{ node.label }}
       <UIcon :name="boxState!.icon" class="ml-auto size-3.5 shrink-0" :class="box!.inspected ? 'text-highlighted' : 'text-dimmed'" />
     </span>

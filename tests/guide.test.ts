@@ -11,7 +11,11 @@ function follow(level: LevelDef, state: SimState, goal: Goal): string | undefine
   }
   switch (goal.kind) {
     case 'closed':
-    case 'off': apply(level, state, { type: 'toggle', line: goal.line }); return goal.line
+    case 'off':
+      // A tripped breaker takes one press more
+      if (goal.kind === 'closed' && state.devices[goal.line]!.tripped) apply(level, state, { type: 'toggle', line: goal.line })
+      apply(level, state, { type: 'toggle', line: goal.line })
+      return goal.line
     case 'turned': apply(level, state, { type: 'select', node: goal.node, position: goal.position }); return goal.node
     case 'fused': apply(level, state, { type: 'fuse', line: goal.line, rating: goal.rating }); return goal.line
     case 'selected': return goal.id
