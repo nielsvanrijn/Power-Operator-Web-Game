@@ -18,7 +18,7 @@ export const partLabel = (level: LevelDef, id: string) => level.lines.find(l => 
 export function describe(level: LevelDef, state: SimState, event: SimEvent): Message | undefined {
   switch (event.type) {
     case 'trip':
-      return { severity: 'alarm', text: `${lineLabel(level, event.line)} breaker tripped on ${event.cause === 'short' ? 'a short' : 'overload'}` }
+      return { severity: 'alarm', text: `${lineLabel(level, event.line)} breaker tripped on ${{ short: 'a short', overload: 'overload', arc: 'an arc' }[event.cause]}` }
     case 'blow':
       return { severity: 'alarm', text: `Fuse ${lineLabel(level, event.line)} blew on ${event.cause === 'short' ? 'a short' : 'overload'}` }
     case 'source-trip':
@@ -50,7 +50,13 @@ export function describe(level: LevelDef, state: SimState, event: SimEvent): Mes
     case 'dry':
       return { severity: 'good', text: 'Box pumped dry' }
     case 'repaired':
-      return { severity: 'good', text: `${nodeLabel(level, event.node)} repaired` }
+      return { severity: 'good', text: state.joints[event.node] ? `${nodeLabel(level, event.node)} was loose, and has a new clamp` : `${nodeLabel(level, event.node)} repaired` }
+    case 'arcing':
+      return { severity: 'alarm', text: `${lineLabel(level, event.line)} hears an arc on its feeder` }
+    case 'sound':
+      return { severity: 'good', text: `${nodeLabel(level, event.node)} stays silent under load, it is sound` }
+    case 'wasted':
+      return { severity: 'warning', text: `${nodeLabel(level, event.node)} was sound, that clamp is wasted` }
     case 'supplied':
       return { severity: 'good', text: `${nodeLabel(level, event.node)} has power` }
     case 'lost-supply':
@@ -120,6 +126,12 @@ export function explainLoss(level: LevelDef, loss: LossReason): { title: string,
         tip: hasTimers(level)
           ? 'A trip stops everything behind it. Move the bars until nothing in the load below them is hatched.'
           : 'In the plan, a bar is the time someone is here. They can wait a little, but only as long as the job still fits.',
+      }
+    case 'clamps':
+      return {
+        title: 'Out of clamps',
+        cause: 'Too many clamps went on sound joints. There are not enough left for the loose ones.',
+        tip: 'Test before you repair: a joint that carries 40 A in silence is sound. Go on until only one is left that can have made the arc.',
       }
     case 'fuses':
       return {

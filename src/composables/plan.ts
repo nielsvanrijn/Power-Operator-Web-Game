@@ -40,6 +40,10 @@ export interface LoadStatus {
 export function loadStatus(level: LevelDef, state: SimState, node: LoadDef): LoadStatus {
   const load = state.loads[node.id]!
   const amps = Math.round(demandOf(level, state, node))
+  if (node.bank) {
+    const text = !load.on ? 'Off' : load.supplied ? `${amps} A · On` : 'No power'
+    return { text, short: text, on: !!load.on && load.supplied }
+  }
   if (load.supplied && load.starting > 0) return { text: `${amps} A start`, short: 'Starting', tone: 'warn', on: true }
   if (node.jobs) {
     const minute = minuteOf(level, state)

@@ -37,7 +37,9 @@ const items = computed(() => customers.flatMap((n) => {
   return [{ id: n.id, label: n.label, icon: n.icon, demand, on: loadStatus(level, state.value, n).on, wanted: !!goal, met: !!goal && objectiveMet(level, state.value, goal), color }]
 }))
 const tasks = computed(() => level.objectives.filter(o => o.kind === 'repair' || o.kind === 'in-service').map(o => ({
-  text: o.kind === 'repair' ? 'Repair the leaking box' : 'All boxes back in service',
+  text: o.kind === 'repair'
+    ? level.loose ? `Replace the loose ${level.loose.orders[0]!.length > 1 ? 'clamps' : 'clamp'}` : 'Repair the leaking box'
+    : level.loose ? 'All joints in service' : 'All boxes back in service',
   met: objectiveMet(level, state.value, o),
 })))
 

@@ -7,6 +7,7 @@ import { loadStatus } from '../composables/plan'
 import { useGame } from '../composables/useGame'
 import { demandOf, minuteOf } from '../sim/clock'
 import { isFrozen } from '../sim/cooling'
+import { ARCS_FROM, loadOf, TEST_TIME } from '../sim/joints'
 import type { LayoutName, NodeDef } from '../sim/types'
 
 const props = defineProps<{ node: NodeDef, layout: LayoutName, color: string }>()
@@ -60,6 +61,14 @@ const knob = computed(() => {
   return { common, chosen: ports[at]!, ports, live }
 })
 
+const joint = computed(() => state.value.joints[props.node.id])
+const jointLoad = computed(() => joint.value ? loadOf(level, state.value, props.node.id) : 0)
+const jointState = computed(() => {
+  const j = joint.value!
+  if (j.replaced) return { icon: 'i-lucide-wrench', text: 'New' }
+  return j.sound ? { icon: 'i-lucide-circle-check', text: 'Sound' } : { icon: 'i-lucide-circle-dashed', text: 'Untested' }
+})
+
 const boxState = computed(() => {
   const b = box.value
   if (!b) return
@@ -105,7 +114,7 @@ const boxState = computed(() => {
   >
     <span v-if="tall" class="flex items-center gap-1.5">
       <UIcon :name="node.icon" class="load-icon size-4 shrink-0" />
-      <span class="text-[11px] text-muted tabular-nums">{{ Math.round(node.jobs ? node.demand : demandOf(level, state, node)) }} A</span>
+      <span class="text-[11px] text-muted tabular-nums">{{ Math.round(node.jobs || node.bank ? node.demand : demandOf(level, state, node)) }} A</span>
       <span class="dot ml-auto" :data-on="status!.on || undefined" />
     </span>
     <UIcon v-else :name="node.icon" class="load-icon size-[18px] shrink-0" />
@@ -130,6 +139,23 @@ const boxState = computed(() => {
     </span>
   </span>
 
+  <span v-else-if="node.kind === 'joint'" class="part-card relative flex items-center gap-2 px-2.5 pb-1 text-left" :class="tall && 'gap-1.5 px-2'" :style="{ width: `${size[0]}px`, height: `${size[1]}px` }">
+    <svg viewBox="0 0 18 18" class="size-[18px] shrink-0" fill="none" aria-hidden="true" :style="{ color: joint!.live ? color : 'var(--ui-text-dimmed)' }">
+      <path d="M1 9h5M12 9h5" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+      <rect x="5" y="4" width="8" height="10" rx="2" class="joint-clamp" />
+      <path d="M9 6.5v5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+    </svg>
+    <span class="min-w-0 flex-1 whitespace-nowrap">
+      <span class="flex items-center gap-1 text-xs leading-[15px] font-medium text-highlighted">
+        {{ node.label }}<span class="ml-auto font-normal text-muted tabular-nums">{{ Math.round(jointLoad) }} A</span>
+      </span>
+      <span class="flex items-center gap-1 text-[11px] leading-[14px]" :class="joint!.sound ? 'text-success' : 'text-muted'">
+        <UIcon :name="jointState.icon" class="size-3 shrink-0" />{{ jointState.text }}
+      </span>
+    </span>
+    <span v-if="!joint!.sound && jointLoad >= ARCS_FROM" class="track absolute inset-x-2.5 bottom-1 h-[2px]" aria-hidden="true"><span :style="{ '--c': 'var(--ui-success)', 'width': `${Math.min(1, joint!.quiet / TEST_TIME) * 100}%` }" /></span>
+  </span>
+
   <span
     v-else-if="node.kind === 'renewable' || node.kind === 'store' || node.kind === 'chiller'"
     class="part-card relative flex items-center gap-2 px-2.5"
@@ -145,7 +171,7 @@ const boxState = computed(() => {
     <span v-if="node.kind !== 'renewable'" class="track absolute inset-x-2.5 bottom-1.5 h-[3px]" aria-hidden="true"><span :style="{ '--c': CARD_COLORS[node.kind], 'width': `${store!.charge / node.capacity * 100}%` }" /></span>
   </span>
 
-  <span v-else-if="crew !== 'in'" class="part-card flex items-center gap-2 px-2.5" :class="tall && 'gap-1.5 px-2'" :style="{ width: `${size[0]}px`, height: `${size[1]}px` }">
+  <span v-else-if="node.kind === 'earth' && crew !== 'in'" class="part-card flex items-center gap-2 px-2.5" :class="tall && 'gap-1.5 px-2'" :style="{ width: `${size[0]}px`, height: `${size[1]}px` }">
     <UIcon name="i-lucide-hard-hat" class="size-4 shrink-0 text-dimmed" />
     <span class="min-w-0 text-left whitespace-nowrap">
       <span class="block text-xs leading-4 font-medium text-highlighted">{{ node.label }}</span>
@@ -153,7 +179,7 @@ const boxState = computed(() => {
     </span>
   </span>
 
-  <span v-else class="earth flex items-center gap-2 px-2.5" :class="tall && 'gap-1.5 px-2'" :style="{ width: `${size[0]}px`, height: `${size[1]}px` }">
+  <span v-else-if="node.kind === 'earth'" class="earth flex items-center gap-2 px-2.5" :class="tall && 'gap-1.5 px-2'" :style="{ width: `${size[0]}px`, height: `${size[1]}px` }">
     <svg viewBox="0 0 14 14" class="size-4 shrink-0" aria-hidden="true"><path d="M7 1v6M1.5 7h11M3.5 10h7M5.5 13h3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" fill="none" /></svg>
     <span class="min-w-0 text-left whitespace-nowrap">
       <span class="block text-xs leading-4 font-medium">{{ node.label }}</span>
@@ -190,6 +216,8 @@ const boxState = computed(() => {
 .knob-taken { opacity: 0; }
 .knob-hub { fill: var(--pw-box); stroke: currentColor; stroke-width: 2; transition: stroke 240ms ease; }
 .knob-label { background: #3a3a3e; }
+
+.joint-clamp { fill: var(--pw-box); stroke: currentColor; stroke-width: 1.5; }
 
 .box-water {
   background: color-mix(in srgb, var(--ui-info) 20%, transparent);

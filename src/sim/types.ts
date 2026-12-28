@@ -29,11 +29,15 @@ export interface LoadDef extends NodeBase {
   motor?: { amps: number, seconds: number }
   /** Seconds of backup supply; losing it ends the shift */
   battery?: number
+  /** A load bank: draws its demand only while the operator tests with it */
+  bank?: boolean
   /** Junction boxes this load pumps dry while it is supplied */
   pumps?: boolean
 }
 /** A bus in a box that can leak */
 export interface BoxDef extends NodeBase { kind: 'box' }
+/** Two cable ends in a clamp, which can be loose without showing it */
+export interface JointDef extends NodeBase { kind: 'joint' }
 /** An earthed work site: a dead short as soon as it is energised. With `during` only while the crew is there, and a plain joint otherwise */
 export interface EarthDef extends NodeBase { kind: 'earth', during?: Span }
 /** Sun or wind: feeds in what the weather gives, but only into a grid that is already live */
@@ -62,7 +66,7 @@ export interface ChillerDef extends NodeBase {
   makes: number
 }
 
-export type NodeDef = SourceDef | BusDef | SelectorDef | LoadDef | BoxDef | EarthDef | RenewableDef | StoreDef | ChillerDef
+export type NodeDef = SourceDef | BusDef | SelectorDef | LoadDef | BoxDef | JointDef | EarthDef | RenewableDef | StoreDef | ChillerDef
 
 export type StoreMode = 'rest' | 'charge' | 'supply'
 export type Cooling = 0 | 1 | 2
@@ -155,6 +159,8 @@ export interface LevelDef {
   fuseNeeds?: FuseNeed[]
   /** One of `boxes` starts leaking at `start`; the seed picks which */
   leak?: { start: number, boxes: NodeId[] }
+  /** Joints with a loose contact; the seed picks one of these lists. `clamps` is how many can be replaced */
+  loose?: { orders: NodeId[][], clamps: number }
   storm?: StormDef
   clock?: ClockDef
   /** The clock waits until the player starts it */
@@ -193,7 +199,8 @@ export type Goal =
   | { kind: 'turned', node: NodeId, position: number }
   | { kind: 'fused', line: LineId, rating: number }
   | { kind: 'selected', id: string }
-  | { kind: 'inspected' | 'repaired', node: NodeId }
+  | { kind: 'inspected' | 'repaired' | 'sound', node: NodeId }
+  | { kind: 'testing', node: NodeId, on: boolean }
   | { kind: 'mode', node: NodeId, mode: StoreMode }
   | { kind: 'cooled', line: LineId, cooling: Cooling }
   | { kind: 'frozen' | 'thawed', part: string }
@@ -222,6 +229,8 @@ export interface DeviceState {
   heat: number
   /** Minute a timer closes */
   from?: number
+  /** Seconds the guard of a breaker has been hearing an arc */
+  arc?: number
 }
 
 export interface LineState {
@@ -243,6 +252,8 @@ export interface LoadState {
   served: number[]
   /** Seconds a motor still needs to come up to speed */
   starting: number
+  /** Whether a load bank is switched on */
+  on?: boolean
 }
 export interface StoreState { mode: StoreMode, charge: number }
 export interface JacketState {
@@ -264,8 +275,22 @@ export interface BoxState {
   repaired: boolean
 }
 
+export interface JointState {
+  /** For the operator to find out; nothing on the board may give it away */
+  loose: boolean
+  /** Seconds it has carried enough to arc */
+  warm: number
+  /** Seconds of that without a sound on its feeder */
+  quiet: number
+  /** Passed its test */
+  sound: boolean
+  replaced: boolean
+  live: boolean
+  isolated: boolean
+}
+
 export type SimEvent =
-  | { type: 'trip', line: LineId, cause: 'overload' | 'short' }
+  | { type: 'trip', line: LineId, cause: 'overload' | 'short' | 'arc' }
   | { type: 'blow', line: LineId, cause: 'overload' | 'short' }
   | { type: 'source-trip', node: NodeId }
   /** Something falls on the cable here */
@@ -274,6 +299,10 @@ export type SimEvent =
   | { type: 'smoke' | 'fire' | 'burnt', line: LineId }
   | { type: 'damp' }
   | { type: 'inspected' | 'dry' | 'repaired', node: NodeId }
+  /** The guard of this breaker hears an arc */
+  | { type: 'arcing', line: LineId }
+  /** A joint passed its test, or got a new clamp it did not need */
+  | { type: 'sound' | 'wasted', node: NodeId }
   | { type: 'supplied' | 'lost-supply', node: NodeId }
   /** A load comes for a job, or is done with it */
   | { type: 'arrived' | 'served', node: NodeId }
@@ -293,6 +322,7 @@ export type LossReason =
   | { kind: 'battery', load: NodeId }
   | { kind: 'flood', box: NodeId }
   | { kind: 'fuses' }
+  | { kind: 'clamps' }
   | { kind: 'missed', load: NodeId }
 
 export interface SimState {
@@ -305,6 +335,10 @@ export interface SimState {
   selectors: Record<NodeId, number>
   loads: Record<NodeId, LoadState>
   boxes: Record<NodeId, BoxState>
+  joints: Record<NodeId, JointState>
+  /** Clamps left, and those that went on a sound joint */
+  clamps: number
+  wasted: number
   /** Battery banks, and the tank of a cold store */
   stores: Record<NodeId, StoreState>
   jackets: Record<LineId, JacketState>
@@ -333,6 +367,7 @@ export type Action =
   | { type: 'inspect', node: NodeId }
   | { type: 'repair', node: NodeId }
   | { type: 'reset-source', node: NodeId }
+  | { type: 'test', node: NodeId, on: boolean }
   | { type: 'mode', node: NodeId, mode: StoreMode }
   | { type: 'cool', line: LineId, cooling: Cooling }
   | { type: 'program', line: LineId, from: number }

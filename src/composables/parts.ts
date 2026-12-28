@@ -9,6 +9,7 @@ export function nodeSize(node: NodeDef, layout: LayoutName): [number, number] {
     case 'selector': return [48, 48]
     case 'load': return tall ? [98, 68] : [138, 48]
     case 'box': return tall ? [106, 64] : [126, 64]
+    case 'joint': return tall ? [104, 46] : [112, 46]
     case 'earth': return tall ? [102, 44] : [126, 44]
     case 'renewable': return tall ? [94, 60] : [112, 52]
     case 'store':

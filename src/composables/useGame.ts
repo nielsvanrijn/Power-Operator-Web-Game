@@ -3,6 +3,7 @@ import { minuteOf } from '../sim/clock'
 import { coolantLasts, chillerOf } from '../sim/cooling'
 import { apply, createState, DT, forecast, grade, lineRatio, oversized, step, timeOf } from '../sim/engine'
 import { currentStep } from '../sim/guide'
+import { GUARD_TIME } from '../sim/joints'
 import type { Action, LevelDef, SimEvent } from '../sim/types'
 import { lasting } from './clock'
 import { recordLoads, watchedLines, type LoadSegment } from './loadHistory'
@@ -170,6 +171,10 @@ export function createGame(level: LevelDef) {
       const water = Math.max(...Object.values(s.boxes).map(b => b.water))
       const damp = Object.values(s.boxes).some(b => b.leaking) || water > 0.02
       list.push({ id: 'water', label: 'Water', icon: 'i-lucide-droplets', detail: damp ? `${Math.round(water * 100)} % full` : undefined, lit: damp })
+    }
+    if (level.loose) {
+      const heard = level.lines.filter(l => s.devices[l.id]?.arc)
+      list.push({ id: 'arc', label: 'Arc', icon: 'i-lucide-audio-waveform', detail: heard.map(l => `on ${lineLabel(level, l.id)}, trips in ${Math.ceil(GUARD_TIME - s.devices[l.id]!.arc!)} s`).join(', '), lit: heard.length > 0 })
     }
     const jackets = level.lines.flatMap(l => l.device?.kind === 'cooler' ? [{ part: partLabel(level, l.device.ices), ...s.jackets[l.id]! }] : [])
     const tank = chillerOf(level)

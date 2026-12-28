@@ -14,6 +14,7 @@ const passing = computed(() => props.device.closed && !props.device.tripped && !
 /** Word under the label; tone only backs it up */
 const status = computed<{ text: string, tone?: 'bad' | 'warn' }>(() => {
   const d = props.device
+  if (d.arc) return { text: 'Hears arc', tone: 'bad' }
   if (props.def.kind === 'breaker') return d.tripped ? { text: 'Tripped', tone: 'bad' } : { text: `${rating.value} A` }
   if (d.blown) return { text: 'Blown', tone: 'bad' }
   if (d.rating === null) return { text: 'Empty' }

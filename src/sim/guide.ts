@@ -12,7 +12,9 @@ export function reached(goal: Goal, level: LevelDef, state: SimState, selected?:
     case 'blown': return state.devices[goal.line]!.blown
     case 'selected': return selected === goal.id
     case 'inspected': return state.boxes[goal.node]!.inspected
-    case 'repaired': return state.boxes[goal.node]!.repaired
+    case 'repaired': return (state.boxes[goal.node]?.repaired ?? state.joints[goal.node]!.replaced)
+    case 'sound': return state.joints[goal.node]!.sound
+    case 'testing': return !!state.loads[goal.node]!.on === goal.on
     case 'cooled': return state.jackets[goal.line]!.cooling === goal.cooling
     case 'frozen': return isFrozen(level, state, goal.part)
     case 'thawed': return !isFrozen(level, state, goal.part)

@@ -18,6 +18,9 @@ export const EVENT_CUES: Record<SimEvent['type'], Cue> = {
   'inspected': 'lid',
   'dry': 'good',
   'repaired': 'repaired',
+  'arcing': 'arcing',
+  'sound': 'good',
+  'wasted': 'refused',
   'supplied': 'supplied',
   'lost-supply': 'lost-supply',
   'arrived': 'horn',
@@ -49,6 +52,7 @@ export function actionCue(level: LevelDef, action: Action, closed: boolean): Cue
     case 'reset-source': return 'breaker-on'
     case 'mode': return 'turn'
     case 'cool': return 'valve'
+    case 'test': return action.on ? 'switch-on' : 'switch-off'
     case 'program': return 'tick'
     default: return undefined
   }

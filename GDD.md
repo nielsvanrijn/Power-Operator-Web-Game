@@ -33,6 +33,8 @@ The simulation runs in fixed steps of 0.1 s, uses no random numbers and no wall-
 - **Cooling jackets** raise what a cable can take: low by a quarter, full by half. They use coolant from one shared tank; without it a jacket does nothing. A cold store makes more, as a customer of the grid, and stops when the tank is full.
 - **Ice** grows when a jacket is colder than the load of its cable asks for, and creeps to the switch or junction beside it. Full ice locks that part until the current has thawed half of it. The load below which this happens is in the details of the jacket.
 - **Motors** draw a multiple of their normal current for the first seconds, every time power comes back.
+- **Loose clamps** look like any other joint and arc only while they carry enough current. A breaker hears an arc anywhere on what it feeds, never where, and opens if it goes on. A joint that carries that current in silence for a moment is sound, and the board marks it. A load bank adds the current for such a test.
+- **New clamps** go on a dead joint that is open on both sides. There are only a few, and the seed picks which joints are loose.
 
 ## Components
 
@@ -40,7 +42,7 @@ The simulation runs in fixed steps of 0.1 s, uses no random numbers and no wall-
 | --- | --- | --- |
 | Source | – | output against capacity, tripped or not |
 | Junction | turn it | which cable is connected, drawn as a solid line on the knob |
-| Breaker | open, close, reset | load against rating, off / on / tripped |
+| Breaker | open, close, reset | load against rating, off / on / tripped, and whether it hears an arc |
 | Fuse holder | pull or seat a fuse from stock | rating, load, intact / blown / empty |
 | Switch | open, close | open or closed contact, no protection |
 | Junction box | inspect, repair | insulation, water level, live or dead |
@@ -51,14 +53,16 @@ The simulation runs in fixed steps of 0.1 s, uses no random numbers and no wall-
 | Battery bank | charge, supply, rest | how full it is, and the current in or out |
 | Cooling jacket | off, low, full | what the cable takes now, and when it is too cold |
 | Cold store | make coolant, rest | litres in the tank, and how long they last |
+| Clamp joint | replace the clamp | current, and untested / sound / new; never that it is loose |
+| Load bank | on, off | what it draws, only for testing |
 
 ## Winning and losing
 
 **Win** by meeting all objectives with nothing overloaded or shorted and no fuse larger than its cable, and holding that for the time the level asks.
 
-**Lose** when a cable burns through, a backup battery runs empty, a cellar floods, a job runs out of time, or the remaining fuses can no longer solve the level. Every loss names its cause and gives one concrete tip; a retry is one press away. A tripped breaker alone never ends a shift.
+**Lose** when a cable burns through, a backup battery runs empty, a cellar floods, a job runs out of time, or the remaining fuses or clamps can no longer solve the level. Every loss names its cause and gives one concrete tip; a retry is one press away. A tripped breaker alone never ends a shift.
 
-**Grade**, up to three lamps: shift completed, clean work (no more trips and blown fuses than the level allows), and finished under par time. Shifts with a clock always last as long, so there the third lamp asks for something else, such as customers that hardly had to wait, or coolant left in the tank.
+**Grade**, up to three lamps: shift completed, clean work (no more trips and blown fuses than the level allows, and no clamp wasted on a sound joint), and finished under par time. Shifts with a clock always last as long, so there the third lamp asks for something else, such as customers that hardly had to wait, or coolant left in the tank.
 
 ## What the effects mean
 
@@ -71,6 +75,7 @@ The simulation runs in fixed steps of 0.1 s, uses no random numbers and no wall-
 | Pale flicker on a cable | this cable just went dead |
 | Current running round a load | this load just got power |
 | Steady amber crackling | this device or its cable is above its limit |
+| Amber lightning over a whole feeder, red sparks on its breaker | a loose clamp arcs somewhere on it; drawn everywhere, because the breaker cannot tell where |
 | Smoke | a cable is above its capacity; first warning |
 | Fire | that cable is about to burn through |
 | Water | this junction box is leaking |
@@ -92,6 +97,7 @@ All sound is generated in the browser, there are no recordings. Like the effects
 | Rough buzz over the hum | something is above its limit, right now |
 | Rising rush | power flowing into dead cables |
 | Snaps | a loaded cable; faster when overloaded |
+| Uneven spitting | a breaker hears an arc on its feeder |
 | Rising or falling notes | customers gaining or losing power, one note each |
 | Horn, chime, tick | something arrives, a job is done, a timer switches |
 | Motor running up | a motor starting |
@@ -128,7 +134,7 @@ The sources and their licence are in [THIRD-PARTY.md](THIRD-PARTY.md).
 
 ## Teaching
 
-Eleven short training levels introduce the parts one by one, and with them the panels around the board. A guide points at one thing at a time: it explains with the clock stopped, or asks for an action and moves on once the board shows the result. Where time would run out while someone is still reading, the clock waits for that action too. Working ahead is fine, the guide skips what is already done, and it can be closed. Training has no lamps, only a list of what was learned.
+Twelve short training levels introduce the parts one by one, and with them the panels around the board. A guide points at one thing at a time: it explains with the clock stopped, or asks for an action and moves on once the board shows the result. Where time would run out while someone is still reading, the clock waits for that action too. Working ahead is fine, the guide skips what is already done, and it can be closed. Training has no lamps, only a list of what was learned.
 
 | Training | Parts | Panels |
 | --- | --- | --- |
@@ -143,6 +149,7 @@ Eleven short training levels introduce the parts one by one, and with them the p
 | 9 **Timers** | timer | planning first, moving bars, the forecast |
 | 10 **Fuse order** | two fuses in a row | faults |
 | 11 **Cooling** | cooling jacket, cold store, a frozen switch | faults |
+| 12 **Arcs** | clamp joint, load bank, a breaker that hears an arc | faults, replacing in the details |
 
 Each shift names the training that prepares for it, and its briefing offers that one as long as it has not been done.
 
@@ -162,7 +169,7 @@ In the shifts each level introduces one idea and combines it with the previous o
 | 8 | **Night Program** | Everything is planned beforehand: move the timers until the load fits, then watch | playable |
 | 9 | **First to Trip** | Selectivity: choose ratings so a fault takes out one street, not the town | playable |
 | 10 | **Deep Freeze** | Coolant keeps an undersized cable alive; too much freezes the junction beside it | playable |
-| 11 | **Loose Contact** | An intermittent fault: arcing shows up only under load, so test section by section | idea |
+| 11 | **Loose Contact** | An intermittent fault: arcing shows up only under load, so test section by section | playable |
 | 12 | **Salt Storm** | Wet Feet at scale: several leaks, one pump, and a choice about who goes dark first | idea |
 | 13 | **Island Mode** | The mainland link fails; balance local supply and demand on batteries | idea |
 | 14 | **Night Shift** | A long shift from generated faults, seeded, to replay for a score | idea |

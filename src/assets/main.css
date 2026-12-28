@@ -95,7 +95,8 @@ button { touch-action: manipulation; }
   animation: pw-pulse 1.8s ease-in-out infinite;
 }
 
-.track { position: relative; overflow: hidden; border-radius: 2px; background: rgb(255 255 255 / 0.1); }
+.track:not(.absolute) { position: relative; }
+.track { overflow: hidden; border-radius: 2px; background: rgb(255 255 255 / 0.1); }
 .track > span { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--c, var(--pw-ink)); transition: width 0.3s var(--pw-ease); }
 
 @keyframes pw-pulse { 50% { opacity: 0.4; } }

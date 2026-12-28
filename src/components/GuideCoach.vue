@@ -14,7 +14,7 @@ const GAP = 16
 const EDGE = 10
 
 /** Goals the grid reaches by itself */
-const WATCH = new Set(['won', 'tripped', 'blown', 'charged', 'running', 'frozen', 'thawed'])
+const WATCH = new Set(['won', 'tripped', 'blown', 'charged', 'running', 'frozen', 'thawed', 'sound'])
 
 const root = useTemplateRef<HTMLElement>('root')
 const card = useTemplateRef<HTMLElement>('card')

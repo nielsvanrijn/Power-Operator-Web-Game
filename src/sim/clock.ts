@@ -31,6 +31,7 @@ export function jobNow(load: LoadDef, state: SimState, minute: number): number {
 /** Amps a load draws while it is connected */
 export function demandOf(level: LevelDef, state: SimState, load: LoadDef): number {
   const minute = minuteOf(level, state)
+  if (load.bank && !state.loads[load.id]!.on) return 0
   if (load.motor && state.loads[load.id]!.starting > 0) return load.motor.amps
   if (load.jobs) return jobNow(load, state, minute) >= 0 ? load.demand : 0
   return load.profile ? valueAt(load.profile, minute) : load.demand

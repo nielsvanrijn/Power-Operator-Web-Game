@@ -1,5 +1,6 @@
 import { DT, demandOf, jobNow, minuteOf, rateOf, timeOf, valueAt, within } from './clock'
 import { capacityOf, chillerOf, COOLING, coolingOn, isFrozen } from './cooling'
+import { ARC_AFTER, ARCS_FROM, GUARD_TIME, heardBy, loadOf, TEST_TIME } from './joints'
 import { conducts, joined, passes, solve, SHORT_AT, type Flows } from './network'
 import type { Action, ActionResult, ChillerDef, FuseNeed, LevelDef, LineDef, LineId, LoadDef, LossReason, NodeId, Objective, SimState } from './types'
 
@@ -43,6 +44,9 @@ export function createState(level: LevelDef, seed = 0): SimState {
     selectors: {},
     loads: {},
     boxes: {},
+    joints: {},
+    clamps: level.loose?.clamps ?? 0,
+    wasted: 0,
     stores: {},
     jackets: {},
     feeds: {},
@@ -61,6 +65,7 @@ export function createState(level: LevelDef, seed = 0): SimState {
     if (n.kind === 'load') state.loads[n.id] = { supplied: false, battery: n.battery ?? 0, served: (n.jobs ?? []).map(() => 0), starting: 0 }
     if (n.kind === 'store' || n.kind === 'chiller') state.stores[n.id] = { mode: 'rest', charge: n.initial }
     if (n.kind === 'box') state.boxes[n.id] = { leaking: false, water: 0, live: false, isolated: false, inspected: false, repaired: false }
+    if (n.kind === 'joint') state.joints[n.id] = { loose: looseJoints(level, seed).includes(n.id), warm: 0, quiet: 0, sound: false, replaced: false, live: false, isolated: false }
   }
   for (const l of level.lines) {
     state.lines[l.id] = { flow: 0, live: false, hot: [false, false], heat: 0, damage: 0, burnt: false }
@@ -129,6 +134,7 @@ function perform(level: LevelDef, state: SimState, action: Action): ActionResult
       return { ok: true }
     }
     case 'repair': {
+      if (state.joints[action.node]) return replaceClamp(state, action.node)
       const box = state.boxes[action.node]
       const refusal = repairBlocker(box)
       if (!box || refusal) return no(refusal ?? 'Nothing to repair.')
@@ -143,6 +149,11 @@ function perform(level: LevelDef, state: SimState, action: Action): ActionResult
       if (!store) return no('This is not a battery bank.')
       if (chiller && action.mode === 'supply') return no('A cold store gives no power.')
       store.mode = action.mode
+      return { ok: true }
+    }
+    case 'test': {
+      if (!level.nodes.some(n => n.id === action.node && n.kind === 'load' && n.bank)) return no('This is not a load bank.')
+      state.loads[action.node]!.on = action.on
       return { ok: true }
     }
     case 'cool': {
@@ -180,6 +191,27 @@ export function repairBlocker(box: SimState['boxes'][string] | undefined): strin
   return undefined
 }
 
+/** Why a joint can't get a new clamp yet */
+export function clampBlocker(state: SimState, node: NodeId): string | undefined {
+  const joint = state.joints[node]
+  if (!joint || joint.replaced) return 'This clamp is new.'
+  if (!state.clamps) return 'No clamps left.'
+  if (joint.live || !joint.isolated) return 'Open both sides first. A tripped breaker has to be switched fully off.'
+  return undefined
+}
+
+function replaceClamp(state: SimState, node: NodeId): ActionResult {
+  const refusal = clampBlocker(state, node)
+  if (refusal) return { ok: false, reason: refusal }
+  const joint = state.joints[node]!
+  state.clamps--
+  if (!joint.loose) state.wasted++
+  state.events.push({ type: joint.loose ? 'repaired' : 'wasted', node })
+  Object.assign(joint, { loose: false, replaced: true, sound: true })
+  if (state.clamps < Object.values(state.joints).filter(j => j.loose).length) lose(state, { kind: 'clamps' })
+  return { ok: true }
+}
+
 /** Advances the simulation by one fixed step */
 export function step(level: LevelDef, state: SimState): void {
   if (state.status !== 'running') return
@@ -189,6 +221,7 @@ export function step(level: LevelDef, state: SimState): void {
   strike(level, state)
   leak(level, state)
   settle(level, state)
+  listen(level, state)
   heatUp(level, state)
   settle(level, state)
   drainBatteries(level, state)
@@ -368,14 +401,14 @@ function twins(level: LevelDef, state: SimState, flows: Flows, id: LineId): Line
   return level.lines.filter(l => l.id !== id && isFuse(l.id) && same(l.id)).map(l => l.id)
 }
 
-function openDevice(level: LevelDef, state: SimState, id: LineId, cause: 'overload' | 'short') {
+function openDevice(level: LevelDef, state: SimState, id: LineId, cause: 'overload' | 'short' | 'arc') {
   const device = state.devices[id]!
   device.closed = false
   device.heat = 0
   state.trips++
   if (level.lines.find(l => l.id === id)!.device!.kind === 'fuse') {
     device.blown = true
-    state.events.push({ type: 'blow', line: id, cause })
+    state.events.push({ type: 'blow', line: id, cause: cause === 'short' ? 'short' : 'overload' })
   }
   else {
     device.tripped = true
@@ -388,6 +421,12 @@ function tripSource(state: SimState, id: NodeId) {
   state.trips++
   state.events.push({ type: 'source-trip', node: id })
 }
+
+/** Whether every cable to a node is opened by hand */
+const cutOff = (level: LevelDef, state: SimState, id: NodeId) => level.lines.filter(l => l.from === id || l.to === id).every((l) => {
+  const device = state.devices[l.id]
+  return state.lines[l.id]!.burnt || (device && !device.closed && !device.tripped)
+})
 
 function write(level: LevelDef, state: SimState, flows: Flows) {
   for (const l of level.lines) {
@@ -406,18 +445,16 @@ function write(level: LevelDef, state: SimState, flows: Flows) {
       const load = state.loads[n.id]!
       const supplied = flows.live.has(n.id)
       // A customer that is done has nothing to lose
-      if (supplied && !load.supplied) state.events.push({ type: 'supplied', node: n.id })
+      if (supplied && !load.supplied && !n.bank) state.events.push({ type: 'supplied', node: n.id })
       else if (load.supplied && !supplied && demandOf(level, state, n) > 0) state.events.push({ type: 'lost-supply', node: n.id })
       load.supplied = supplied
     }
     if (n.kind === 'box') {
       const box = state.boxes[n.id]!
       box.live = flows.live.has(n.id)
-      box.isolated = level.lines.filter(l => l.from === n.id || l.to === n.id).every((l) => {
-        const device = state.devices[l.id]
-        return state.lines[l.id]!.burnt || (device && !device.closed && !device.tripped)
-      })
+      box.isolated = cutOff(level, state, n.id)
     }
+    if (n.kind === 'joint') Object.assign(state.joints[n.id]!, { live: flows.live.has(n.id), isolated: cutOff(level, state, n.id) })
   }
 }
 
@@ -466,6 +503,40 @@ function growIce(level: LevelDef, state: SimState, line: LineDef) {
   if (jacket.frozen !== (jacket.frozen ? jacket.ice > 0.5 : jacket.ice >= 1)) {
     jacket.frozen = !jacket.frozen
     state.events.push({ type: jacket.frozen ? 'frozen' : 'thawed', part })
+  }
+}
+
+export const looseJoints = (level: LevelDef, seed: number) => level.loose?.orders[seed % level.loose.orders.length] ?? []
+
+/** A loose contact arcs under load. Breakers hear that, and every joint that stays silent under the same load is sound */
+function listen(level: LevelDef, state: SimState) {
+  if (!level.loose) return
+  const loaded = Object.entries(state.joints).filter(([id, joint]) => {
+    const enough = loadOf(level, state, id) >= ARCS_FROM
+    joint.warm = enough ? joint.warm + DT : 0
+    if (!enough) joint.quiet = 0
+    return enough
+  })
+  const arcing = loaded.filter(([, j]) => j.loose && j.warm >= ARC_AFTER - DT / 2).map(([id]) => id)
+  const noisy = new Set<NodeId>()
+  for (const l of level.lines) {
+    if (l.device?.kind !== 'breaker') continue
+    const device = state.devices[l.id]!
+    const { nodes } = heardBy(level, state, l.id)
+    const before = device.arc ?? 0
+    device.arc = arcing.some(id => nodes.has(id)) ? before + DT : 0
+    if (!device.arc) continue
+    nodes.forEach(id => noisy.add(id))
+    if (!before) state.events.push({ type: 'arcing', line: l.id })
+    if (device.arc < GUARD_TIME - DT / 2) continue
+    device.arc = 0
+    openDevice(level, state, l.id, 'arc')
+  }
+  for (const [node, joint] of loaded) {
+    joint.quiet = noisy.has(node) ? 0 : joint.quiet + DT
+    if (joint.sound || joint.quiet < TEST_TIME - DT / 2) continue
+    joint.sound = true
+    state.events.push({ type: 'sound', node })
   }
 }
 
@@ -531,8 +602,8 @@ export function objectiveMet(level: LevelDef, state: SimState, objective: Object
   switch (objective.kind) {
     case 'supply': return state.loads[objective.load]!.supplied
     case 'jobs': return jobsDone(level.nodes.find((n): n is LoadDef => n.id === objective.load)!, state)
-    case 'repair': return Object.values(state.boxes).some(b => b.repaired)
-    case 'in-service': return Object.values(state.boxes).every(b => b.live && !b.leaking)
+    case 'repair': return level.loose ? Object.values(state.joints).every(j => !j.loose) : Object.values(state.boxes).some(b => b.repaired)
+    case 'in-service': return Object.values(state.boxes).every(b => b.live && !b.leaking) && Object.values(state.joints).every(j => j.live && !j.loose)
   }
 }
 
@@ -573,7 +644,7 @@ function judge(level: LevelDef, state: SimState) {
 export interface Grade { lamps: 1 | 2 | 3, clean: boolean, fast: boolean }
 
 export function grade(level: LevelDef, state: SimState): Grade {
-  const clean = state.trips <= level.allowedTrips
+  const clean = state.trips <= level.allowedTrips && !state.wasted
   const { waiting, ready, spare } = level.clock ?? {}
   const fast = waiting !== undefined
     ? state.waited <= waiting + 1e-3

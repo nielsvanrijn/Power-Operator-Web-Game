@@ -8,6 +8,7 @@ import { surgesOf, hotMap, type HotMap, type Surges } from '../composables/surge
 import { useGame, useGameEvent } from '../composables/useGame'
 import { lineRatio } from '../sim/engine'
 import { traceFeeds } from '../sim/feed'
+import { heardBy } from '../sim/joints'
 import { conducts } from '../sim/network'
 import type { LayoutName, LineDef, LineId } from '../sim/types'
 
@@ -108,12 +109,14 @@ function crackle() {
   timer = setTimeout(crackle, 130 + Math.random() * 120)
   if (phase.value !== 'running' || document.hidden) return
   const feeds = traceFeeds(level, state.value).lines
+  // An arc is heard all along its feeder, so the lightning does not tell where it is either
+  const noisy = new Set(level.lines.flatMap(l => state.value.devices[l.id]?.arc ? [...heardBy(level, state.value, l.id).lines] : []))
   for (const l of level.lines) {
     const { flow } = state.value.lines[l.id]!
     if (Math.abs(flow) < 0.5) continue
     const ratio = lineRatio(level, state.value, l.id)
-    const over = ratio > 1.000001
-    if (Math.random() > (over ? 0.75 : 0.015 + 0.075 * ratio ** 2)) continue
+    const over = ratio > 1.000001 || noisy.has(l.id)
+    if (Math.random() > (over ? (noisy.has(l.id) ? 0.4 : 0.75) : 0.015 + 0.075 * ratio ** 2)) continue
     const half = Math.random() < 0.5 ? 0 : 1
     play('snap', { force: over ? 0.7 : 0.2 + 0.2 * ratio, pan: panOf(l) })
     if (calm()) continue

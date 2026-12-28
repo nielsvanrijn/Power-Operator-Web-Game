@@ -11,6 +11,7 @@ import Frost from '../effects/frost/Frost.vue'
 import WaterSplash from '../effects/water-splash/WaterSplash.vue'
 import { capacityOf, COOLING, isFrozen, jacketAt } from '../sim/cooling'
 import { lineRatio, oversized } from '../sim/engine'
+import { loadOf } from '../sim/joints'
 import type { Cooling, LayoutName, LineDef, NodeDef, StoreMode } from '../sim/types'
 import DeviceChip from './DeviceChip.vue'
 import NodeCard from './NodeCard.vue'
@@ -57,7 +58,12 @@ const label = computed(() => {
   switch (n.kind) {
     case 'source': return `${n.label}, source, ${s.sources[n.id]!.tripped ? 'tripped' : `${Math.round(s.sources[n.id]!.output)} of ${n.capacity} amps`}`
     case 'selector': return `Junction ${n.label}, set to ${n.portLabels[s.selectors[n.id]!]}. ${frozen.value ? 'Frozen' : 'Press to turn'}`
-    case 'load': return n.jobs || n.profile ? `${n.label}, ${loadStatus(level, s, n).text}` : `${n.label}, needs ${n.demand} amps, ${s.loads[n.id]!.supplied ? 'has power' : 'no power'}`
+    case 'joint': {
+      const j = s.joints[n.id]!
+      return `Joint ${n.label}, carries ${Math.round(loadOf(level, s, n.id))} amps, ${j.replaced ? 'new clamp' : j.sound ? 'sound' : 'not tested'}. Open to replace its clamp`
+    }
+    case 'load': if (n.bank) return `${n.label}, draws ${n.demand} amps for a test, ${s.loads[n.id]!.on ? 'on' : 'off'}. Press to change`
+      return n.jobs || n.profile ? `${n.label}, ${loadStatus(level, s, n).text}` : `${n.label}, needs ${n.demand} amps, ${s.loads[n.id]!.supplied ? 'has power' : 'no power'}`
     case 'box': {
       const b = s.boxes[n.id]!
       return `${n.label}, ${b.live ? 'live' : b.isolated ? 'isolated' : 'dead'}${b.inspected ? b.leaking ? ', leaking' : ', sound' : ''}. Open for inspection and repair`
@@ -120,8 +126,13 @@ function press(e: MouseEvent) {
     act({ type: 'mode', node: props.node.id, mode: mode === 'rest' ? 'charge' : 'rest' })
     if (state.value.feeds[props.node.id]) spark('zap', 0.9, 'var(--pw-ice)')
   }
+  else if (props.node?.kind === 'load' && props.node.bank) {
+    const load = state.value.loads[props.node.id]!
+    act({ type: 'test', node: props.node.id, on: !load.on })
+    if (load.supplied) spark(load.on ? 'zap' : 'fizzle', 1, props.color)
+  }
   // Enter and Space arrive as a click without a pointer
-  else if (e.detail === 0 && (def || props.node?.kind === 'box')) emit('inspect')
+  else if (e.detail === 0 && (def || props.node?.kind === 'box' || props.node?.kind === 'joint')) emit('inspect')
 }
 
 useGameEvent((e) => {
@@ -143,7 +154,7 @@ useGameEvent((e) => {
   if (e.type === 'starting') spark('burst', 0.9, 'var(--ui-warning)')
   if (e.type === 'served') spark('trace', 0.8, 'var(--ui-success)')
   if (e.type === 'timer' && device.value!.closed) spark('tick', 1)
-  if (e.type === 'repaired') sparks.value?.trigger(undefined, { preset: 'trace', intensity: 0.7 })
+  if (e.type === 'repaired' || e.type === 'sound') sparks.value?.trigger(undefined, { preset: 'trace', intensity: 0.7 })
 })
 
 function terminal() {
@@ -194,6 +205,17 @@ onMounted(() => watch(strained, (on) => {
   crackle = setInterval(spit, 800)
 }, { immediate: true }))
 
+// The guard of a breaker that hears an arc spits as long as it lasts
+const hearing = computed(() => !!device.value?.arc && phase.value === 'running')
+let spitting: ReturnType<typeof setInterval> | undefined
+onMounted(() => watch(hearing, (on) => {
+  clearInterval(spitting)
+  if (!on) return
+  const spit = () => sparks.value?.trigger(terminal(), { preset: 'zap', color: 'var(--ui-error)', intensity: 0.9 })
+  spit()
+  spitting = setInterval(spit, 600)
+}, { immediate: true }))
+
 // A leaking box drips now and then
 const leaking = computed(() => !!props.node && !!state.value.boxes[props.node.id]?.leaking)
 let drip: ReturnType<typeof setInterval> | undefined
@@ -204,6 +226,7 @@ onMounted(() => watch(leaking, (on) => {
 onBeforeUnmount(() => {
   clearInterval(drip)
   clearInterval(crackle)
+  clearInterval(spitting)
   clearInterval(hum)
   later.forEach(clearTimeout)
 })

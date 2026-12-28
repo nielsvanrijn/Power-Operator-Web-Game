@@ -30,10 +30,18 @@ const third = computed(() => {
   if (ready !== undefined) return { text: `Every job done by ${timeOfDay(ready)}`, detail: timeOfDay(state.value.readyAt!) }
   return { text: `Within ${clock(level.par)}`, detail: clock(time) }
 })
+/** What clean work asks for, and how it went */
+const clean = computed(() => {
+  const { trips, wasted } = state.value
+  return {
+    text: level.loose ? 'No trips, no clamp wasted' : level.allowedTrips ? `No more than ${count(level.allowedTrips)}` : 'No trips or blown fuses',
+    detail: wasted ? `${count(trips)}, ${wasted} wasted` : count(trips),
+  }
+})
 const count = (n: number) => level.storm ? `${n} blown ${n === 1 ? 'fuse' : 'fuses'}` : `${n} ${n === 1 ? 'trip' : 'trips'}`
 const rows = computed(() => level.training ? level.training.learned.map(text => ({ done: true, text, detail: undefined })) : [
   { done: true, text: 'Shift completed', detail: undefined },
-  { done: result.clean, text: level.allowedTrips ? `No more than ${count(level.allowedTrips)}` : 'No trips or blown fuses', detail: count(state.value.trips) },
+  { done: result.clean, ...clean.value },
   { done: result.fast, ...third.value },
 ])
 

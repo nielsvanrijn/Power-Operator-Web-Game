@@ -6,7 +6,8 @@ import { useGame } from '../composables/useGame'
 import HoldButton from '../effects/hold-button/HoldButton.vue'
 import { demandOf, minuteOf } from '../sim/clock'
 import { capacityOf, coolantLasts, COOLING, icesBelow } from '../sim/cooling'
-import { repairBlocker } from '../sim/engine'
+import { clampBlocker, repairBlocker } from '../sim/engine'
+import { ARCS_FROM, GUARD_TIME, loadOf } from '../sim/joints'
 import type { Cooling, LoadDef, StoreMode } from '../sim/types'
 
 const { level, state, selected, refusal, act, select } = useGame()
@@ -16,6 +17,8 @@ const line = computed(() => selected.value?.kind === 'line' ? level.lines.find(l
 const device = computed(() => line.value && state.value.devices[line.value.id])
 const box = computed(() => node.value?.kind === 'box' ? state.value.boxes[node.value.id] : undefined)
 const blocker = computed(() => repairBlocker(box.value))
+const joint = computed(() => node.value?.kind === 'joint' ? state.value.joints[node.value.id] : undefined)
+const clampless = computed(() => node.value && clampBlocker(state.value, node.value.id))
 const amps = computed(() => line.value ? Math.round(Math.abs(state.value.lines[line.value.id]!.flow)) : 0)
 
 /** Each rating in stock once, with how many there are */
@@ -54,6 +57,7 @@ const lasts = computed(() => {
 })
 
 function aboutLoad(n: LoadDef) {
+  if (n.bank) return `Draws ${n.demand} A, only to test what is in front of it.`
   const parts = [n.jobs
     ? n.jobs.map(j => `Needs ${n.demand} A for ${minutesLabel(j.minutes)}, between ${timeOfDay(j.from)} and ${timeOfDay(j.to)}.`).join(' ')
     : `Needs ${Math.round(demandOf(level, state.value, n))} A${n.profile ? ' now, and changes through the day' : ''}.`]
@@ -71,6 +75,12 @@ const text = computed(() => {
       case 'source': return `Delivers up to ${n.capacity} A. Now ${Math.round(s.sources[n.id]!.output)} A.`
       case 'bus': return 'Joins every cable connected to it.'
       case 'load': return aboutLoad(n)
+      case 'joint': {
+        const j = joint.value!
+        const load = `Carries ${Math.round(loadOf(level, s, n.id))} A. `
+        if (j.replaced) return `${load}It has a new clamp.`
+        return load + (j.sound ? `It took ${ARCS_FROM} A in silence, so the clamp is sound.` : `A loose clamp only arcs from ${ARCS_FROM} A. Two seconds of that in silence, and it is sound.`)
+      }
       case 'renewable': return `Feeds in whatever the weather gives, as long as the grid is live. Now ${Math.round(s.feeds[n.id]!)} A.`
       case 'store': {
         const { charge } = s.stores[n.id]!
@@ -85,7 +95,7 @@ const text = computed(() => {
   const l = line.value
   switch (l?.device?.kind) {
     case 'switch': return 'Opens or closes the cable. It gives no protection.'
-    case 'breaker': return device.value!.tripped ? 'Tripped. Press once to set it to off, and again to switch it on.' : `Trips above ${l.device.rating} A, at once on a short. Now ${amps.value} A.`
+    case 'breaker': return device.value!.tripped ? 'Tripped. Press once to set it to off, and again to switch it on.' : `Trips above ${l.device.rating} A, at once on a short${level.loose ? `, and after ${GUARD_TIME} s of arcing` : ''}. Now ${amps.value} A.`
     case 'timer': return `Closes at ${timeOfDay(device.value!.from!)} and opens at ${timeOfDay(device.value!.from! + l.device.minutes)}.${movable.value ? ' Drag its bar in the plan, or move it here.' : ''}`
     case 'cooler': {
       const { cooling } = s.jackets[l.id]!
@@ -200,6 +210,40 @@ defineExpose({ focus })
 
       <div v-else-if="line?.device?.kind === 'timer' && movable" data-actions class="mt-3 flex gap-2">
         <UButton v-for="by in [-15, 15]" :key="by" :label="by < 0 ? '15 min earlier' : '15 min later'" :icon="by < 0 ? 'i-lucide-chevron-left' : 'i-lucide-chevron-right'" size="sm" color="neutral" variant="subtle" @click="act({ type: 'program', line: line.id, from: device!.from! + by })" />
+      </div>
+
+      <div v-else-if="node?.kind === 'load' && node.bank" data-actions class="mt-3 flex flex-wrap gap-0.5" role="group" aria-label="Load bank">
+        <button
+          v-for="on in [true, false]"
+          :key="String(on)"
+          type="button"
+          class="position"
+          :aria-pressed="!!state.loads[node.id]!.on === on"
+          @click="act({ type: 'test', node: node.id, on })"
+        >
+          <UIcon v-if="!!state.loads[node.id]!.on === on" name="i-lucide-check" class="size-3.5" />{{ on ? `On, ${node.demand} A` : 'Off' }}
+        </button>
+      </div>
+
+      <div v-else-if="node && joint && !joint.replaced" data-actions class="mt-3">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <HoldButton
+            label="Hold to replace the clamp"
+            confirmed-label="Replaced"
+            description="Hold to replace the clamp"
+            confirmed-text="Clamp replaced"
+            icon="i-lucide-wrench"
+            color="primary"
+            variant="solid"
+            :duration="1500"
+            :disabled="!!clampless"
+            @confirm="repair(node.id)"
+          />
+          <span class="text-xs text-muted tabular-nums">{{ state.clamps }} left</span>
+        </div>
+        <p v-if="clampless" class="mt-2 flex items-center gap-1.5 text-highlighted">
+          <UIcon name="i-lucide-lock" class="size-3.5 shrink-0" />{{ clampless }}
+        </p>
       </div>
 
       <div v-else-if="node && box" data-actions class="mt-3">

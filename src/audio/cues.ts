@@ -127,6 +127,11 @@ export const CUES = {
     tone(c, o, { at, freq: 100, length: 0.14, gain: 0.12 * force, type: 'sawtooth', lowpass: 2400 })
     crackle(c, o, at, 0.22, 110, 0.4 * force)
   },
+  /** A loose contact frying somewhere down the line */
+  'arcing': (c, o, { at }) => {
+    crackle(c, o, at, 0.7, 70, 0.4)
+    tone(c, o, { at, freq: 100, length: 0.6, attack: 0.02, gain: 0.1, type: 'sawtooth', lowpass: 1800 })
+  },
   /** One snap of a loaded cable */
   'snap': (c, o, { at, force }) => crackle(c, o, at, 0.05 + 0.05 * force, 50, 0.35 * force),
   'supplied': (c, o, { at, step }) => bell(c, o, at, note(step), 0.13),

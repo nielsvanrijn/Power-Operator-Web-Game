@@ -6,13 +6,14 @@ import { deepFreeze } from '../src/levels/deep-freeze'
 import { eveningPeak } from '../src/levels/evening-peak'
 import { firstLight } from '../src/levels/first-light'
 import { firstToTrip } from '../src/levels/first-to-trip'
+import { looseContact } from '../src/levels/loose-contact'
 import { nightProgram } from '../src/levels/night-program'
 import { shortSupply } from '../src/levels/short-supply'
 import { twoHands } from '../src/levels/two-hands'
 import { wetFeet } from '../src/levels/wet-feet'
 import { minuteOf } from '../src/sim/clock'
 import { capacityOf } from '../src/sim/cooling'
-import { apply, createState, forecast, grade, leakingBox, objectiveMet, overloaded, step, timeOf } from '../src/sim/engine'
+import { apply, createState, forecast, grade, leakingBox, looseJoints, objectiveMet, overloaded, step, timeOf } from '../src/sim/engine'
 import type { Action, LevelDef, SimState, StoreMode } from '../src/sim/types'
 
 const toggle = (line: string): Action => ({ type: 'toggle', line })
@@ -621,5 +622,92 @@ describe('Deep Freeze', () => {
     act(l, s, select('J1', 0), cool(2))
     const limits = forecast(l, structuredClone(s), ['C1']).filter(x => x.amps === 35).map(x => x.ratio.toFixed(2))
     expect(limits.slice(0, 2)).toEqual(['0.58', '0.88'])
+  })
+})
+
+describe('Loose Contact', () => {
+  const l = looseContact
+  const test = (on: boolean): Action => ({ type: 'test', node: 'bank', on })
+  const repair = (node: string): Action => ({ type: 'repair', node })
+  const [town, clinic, harbour] = [0, 1, 2] as const
+  const around: Record<string, [string, string]> = { K1: ['QA', 'S1'], K2: ['S2', 'S3'], K3: ['S4', 'S5'], K4: ['S6', 'QB'] }
+  const arcs = (s: SimState, breaker: string) => !!s.devices[breaker]!.arc
+
+  /** Loads a feeder until it is heard or proven silent, then takes the load off again */
+  function probe(s: SimState, at: number, breaker: string) {
+    act(l, s, select('J1', at), test(true))
+    wait(l, s, 2.1)
+    const heard = arcs(s, breaker)
+    act(l, s, test(false))
+    return heard
+  }
+
+  /** Cuts a joint out of the closed ring, so nobody notices */
+  function fix(s: SimState, joint: string) {
+    const open = s.devices.S3!.closed ? 'S4' : 'S3'
+    act(l, s, toggle(open), ...around[joint]!.map(toggle))
+    expect(Object.values(s.loads).every(x => x.supplied)).toBe(true)
+    act(l, s, repair(joint), ...around[joint]!.map(toggle), toggle(open))
+    wait(l, s, 3)
+  }
+
+  it.each([0, 1, 2, 3])('is won by testing section by section, seed %i', (seed) => {
+    const s = createState(l, seed)
+    wait(l, s, 5)
+    expect(s.events.some(e => e.type === 'arcing')).toBe(false)
+    const found: string[] = []
+    const search = (breaker: string, near: number, first: string, second: string) => {
+      while (found.length < 2 && probe(s, clinic, breaker)) {
+        const joint = probe(s, near, breaker) ? first : second
+        found.push(joint)
+        fix(s, joint)
+      }
+    }
+    search('QA', town, 'K1', 'K2')
+    act(l, s, toggle('S4'), toggle('S3'))
+    search('QB', harbour, 'K4', 'K3')
+    expect(found.sort()).toEqual([...looseJoints(l, seed)].sort())
+    wait(l, s, 10)
+    expect(s.status).toBe('won')
+    expect(grade(l, s).lamps).toBe(3)
+  })
+
+  it('trips the guard when the arc goes on', () => {
+    const s = createState(l, 1)
+    act(l, s, select('J1', town), test(true))
+    wait(l, s, () => arcs(s, 'QA'))
+    expect(timeOf(s)).toBeCloseTo(1.5)
+    expect(arcs(s, 'QB')).toBe(false)
+    wait(l, s, () => s.trips > 0)
+    expect(timeOf(s)).toBeCloseTo(5.4)
+    expect(s.events).toContainEqual({ type: 'trip', line: 'QA', cause: 'arc' })
+  })
+
+  it('never calls a loose joint sound', () => {
+    for (let seed = 0; seed < 4; seed++) {
+      for (const at of [town, clinic, harbour]) {
+        const s = createState(l, seed)
+        act(l, s, select('J1', at), test(true))
+        wait(l, s, 30)
+        for (const joint of looseJoints(l, seed)) expect(s.joints[joint]!.sound).toBe(false)
+      }
+    }
+  })
+
+  it('is lost once there are more loose joints than clamps', () => {
+    const s = createState(l, 0)
+    expect(apply(l, s, repair('K1')).ok).toBe(false)
+    act(l, s, toggle('S4'), toggle('QA'), toggle('S1'), repair('K1'))
+    expect(s).toMatchObject({ wasted: 1, clamps: 2, status: 'running' })
+    act(l, s, toggle('S1'), toggle('QA'), toggle('S4'), toggle('S5'), repair('K3'))
+    expect(s.loss).toEqual({ kind: 'clamps' })
+  })
+
+  it('tells the breaker that feeds the arc from the other one', () => {
+    const s = createState(l, 0)
+    act(l, s, toggle('S6'), toggle('S4'), select('J1', harbour), test(true))
+    wait(l, s, 2)
+    expect(arcs(s, 'QA')).toBe(true)
+    expect(arcs(s, 'QB')).toBe(false)
   })
 })
