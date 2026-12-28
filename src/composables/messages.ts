@@ -12,6 +12,9 @@ export function lineLabel(level: LevelDef, id: string) {
   return line.device?.label ?? `${nodeLabel(level, line.from)}–${nodeLabel(level, line.to)}`
 }
 
+/** Name of a switch or a junction, whichever has this id */
+export const partLabel = (level: LevelDef, id: string) => level.lines.find(l => l.id === id)?.device?.label ?? nodeLabel(level, id)
+
 export function describe(level: LevelDef, state: SimState, event: SimEvent): Message | undefined {
   switch (event.type) {
     case 'trip':
@@ -73,6 +76,12 @@ export function describe(level: LevelDef, state: SimState, event: SimEvent): Mes
       return { severity: 'good', text: `${nodeLabel(level, event.node)} is full` }
     case 'empty':
       return { severity: 'warning', text: `${nodeLabel(level, event.node)} is empty` }
+    case 'icing':
+      return { severity: 'warning', text: `Ice is creeping to ${partLabel(level, event.part)}` }
+    case 'frozen':
+      return { severity: 'alarm', text: `${partLabel(level, event.part)} is frozen solid` }
+    case 'thawed':
+      return { severity: 'good', text: `${partLabel(level, event.part)} moves again` }
     default:
       return undefined
   }
@@ -84,7 +93,9 @@ export function explainLoss(level: LevelDef, loss: LossReason): { title: string,
       return {
         title: 'Cable burned through',
         cause: `The cable at ${lineLabel(level, loss.line)} carried more than it can take for too long.`,
-        tip: level.fuseStock
+        tip: level.lines.find(l => l.id === loss.line)?.device?.kind === 'cooler'
+          ? 'Set the jacket to full when the load comes, and have enough coolant by then. The cold store makes it while its feeder has room.'
+          : level.fuseStock
           ? 'Compare the load with the cable rating, and fit a fuse no larger than the cable. At the first smoke, open the breaker.'
           : 'At the first smoke, close a second path beside the cable so they share the load, or open its switch.',
       }
@@ -92,7 +103,9 @@ export function explainLoss(level: LevelDef, loss: LossReason): { title: string,
       return {
         title: `${nodeLabel(level, loss.load)} went dark`,
         cause: 'It was without power for longer than it can take.',
-        tip: 'Bring this load back first. The others have no deadline.',
+        tip: level.nodes.filter(n => n.kind === 'load' && n.battery).length > 1
+          ? 'More than one customer has a deadline here. Clear what tripped first, then switch on again.'
+          : 'Bring this load back first. The others have no deadline.',
       }
     case 'flood':
       return {

@@ -1,4 +1,5 @@
 import { minuteOf } from './clock'
+import { isFrozen } from './cooling'
 import type { Goal, GuideStep, LevelDef, SimState } from './types'
 
 export function reached(goal: Goal, level: LevelDef, state: SimState, selected?: string): boolean {
@@ -12,6 +13,9 @@ export function reached(goal: Goal, level: LevelDef, state: SimState, selected?:
     case 'selected': return selected === goal.id
     case 'inspected': return state.boxes[goal.node]!.inspected
     case 'repaired': return state.boxes[goal.node]!.repaired
+    case 'cooled': return state.jackets[goal.line]!.cooling === goal.cooling
+    case 'frozen': return isFrozen(level, state, goal.part)
+    case 'thawed': return !isFrozen(level, state, goal.part)
     case 'mode': return state.stores[goal.node]!.mode === goal.mode
     case 'charged': return state.stores[goal.node]!.charge >= goal.amount
     case 'served': {

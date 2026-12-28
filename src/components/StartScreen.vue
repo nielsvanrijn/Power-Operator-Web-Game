@@ -49,7 +49,7 @@ const started = computed(() => Object.keys(progress.levels).length > 0)
 
     <main>
       <h2 class="panel-title mb-2.5">Training</h2>
-      <ol class="grid gap-3.5 md:grid-cols-5">
+      <ol class="grid gap-3.5 md:grid-cols-4 lg:grid-cols-6">
         <li v-for="(l, i) in TRAINING" :key="l.id" class="lesson-item" :data-live="i > 0 && done(TRAINING[i - 1]!.id)">
           <button type="button" class="lesson panel flex size-full items-center gap-3 p-3 text-left md:flex-col md:items-start md:gap-2.5" @click="progress.desk = true; emit('play', l.id)">
             <span class="flex items-center md:w-full md:justify-between">
@@ -147,7 +147,12 @@ const started = computed(() => Object.keys(progress.levels).length > 0)
 .lesson-item[data-live="true"]::before { background: var(--pw-blue); }
 @media (min-width: 48rem) {
   .lesson-item:not(:first-child)::before { inset: 28px auto auto -14px; width: 14px; height: 1.5px; }
-  .lesson-item:nth-child(5n + 1)::before { display: none; }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) {
+  .lesson-item:nth-child(4n + 1)::before { display: none; }
+}
+@media (min-width: 64rem) {
+  .lesson-item:nth-child(6n + 1)::before { display: none; }
 }
 
 .lesson, .shift { cursor: pointer; transition: box-shadow 200ms ease; }

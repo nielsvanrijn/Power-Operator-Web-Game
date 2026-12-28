@@ -1,0 +1,62 @@
+import type { LevelDef } from '../sim/types'
+import { at } from './time'
+
+export const deepFreeze: LevelDef = {
+  id: 'deep-freeze',
+  number: 10,
+  title: 'Deep Freeze',
+  tagline: 'An old cable, a cold night and one tank of coolant',
+  prepare: 'cooling',
+  briefing: [
+    'The coldest night of the year, and Old Town hangs on an old 40 A cable. Tonight it asks for 60 A, twice. The cooling jacket C1 can get the cable that far, as long as there is coolant.',
+    'The cold store makes more coolant, but needs power itself. Watch J1 as well: a cable that is colder than its load needs freezes it solid. Houses stay warm for 45 minutes without power.',
+  ],
+  lesson: {
+    title: 'Cooling a cable',
+    text: 'Press C1 for more or less cooling. Low lets the cable carry a quarter more, full half as much again. Cool only when the load is there: a cold cable with little current in it grows ice.',
+  },
+  clock: { start: at(16), end: at(22, 30), rate: 3, spare: 40 },
+  objectives: [
+    { kind: 'supply', load: 'old-town' },
+    { kind: 'supply', load: 'greenhouses' },
+    { kind: 'supply', load: 'new-town' },
+    { kind: 'supply', load: 'hospital' },
+  ],
+  hints: [
+    'The old cable needs full cooling from 18:15 to 19:15 and from 20:30 to 21:45. That is 135 litres, and the tank holds 40 now.',
+    'Feeder B has no room for the cold store while the greenhouses hang on it. Turn J1 to A first, then let the cold store run until 17:30.',
+    'Switch C1 off at 19:15, or J1 freezes. It has to go back to B between 19:45 and 20:30, before Old Town asks for 60 A by itself. Until then feeder B has room for the cold store again.',
+  ],
+  size: { wide: [12, 7.1], tall: [6, 9.9] },
+  nodes: [
+    { id: 'intake', kind: 'source', label: 'Intake', capacity: 125, at: { wide: [0.95, 3.4], tall: [3, 0.7] } },
+    { id: 'hub', kind: 'bus', label: 'Hub', at: { wide: [2.3, 3.4], tall: [3, 2] } },
+    { id: 'bus-a1', kind: 'bus', label: 'A1', at: { wide: [4.42, 1.6], tall: [1.07, 3.57] } },
+    { id: 'bus-a2', kind: 'bus', label: 'A2', at: { wide: [8.35, 1.6], tall: [1.07, 5.93] } },
+    { id: 'bus-b1', kind: 'bus', label: 'B1', at: { wide: [5.6, 5.2], tall: [4.93, 4.4] } },
+    { id: 'bus-b2', kind: 'bus', label: 'B2', at: { wide: [8.35, 5.2], tall: [4.93, 5.93] } },
+    { id: 'J1', kind: 'selector', label: 'J1', common: 'green-feed', ports: ['a-spur', 'b-spur'], portLabels: ['Feeder A', 'Feeder B'], initial: 1, at: { wide: [8.35, 3.4], tall: [3, 5.93] } },
+    { id: 'cold-store', kind: 'chiller', label: 'Cold store', capacity: 160, initial: 40, charging: 20, makes: 1.5, at: { wide: [5.6, 3.4], tall: [3.1, 4.4] } },
+    { id: 'old-town', kind: 'load', label: 'Old Town', icon: 'i-lucide-house', demand: 15, battery: 15, profile: [[at(16), 15], [at(18, 15), 40], [at(19, 15), 15], [at(20, 30), 60], [at(21, 45), 30]], at: { wide: [10.87, 1.6], tall: [1.07, 7.4] } },
+    { id: 'greenhouses', kind: 'load', label: 'Greenhouses', icon: 'i-lucide-sprout', demand: 20, battery: 15, at: { wide: [10.87, 3.4], tall: [3, 7.4] } },
+    { id: 'new-town', kind: 'load', label: 'New Town', icon: 'i-lucide-building-2', demand: 15, battery: 15, profile: [[at(16), 15], [at(17, 30), 35], [at(19, 45), 10]], at: { wide: [10.87, 5.2], tall: [4.93, 7.4] } },
+    { id: 'hospital', kind: 'load', label: 'Hospital', icon: 'i-lucide-hospital', demand: 25, battery: 15, at: { wide: [10.87, 6.4], tall: [4.93, 9.1] } },
+  ],
+  lines: [
+    { id: 'supply', from: 'intake', to: 'hub', capacity: 125 },
+    { id: 'QA', from: 'hub', to: 'bus-a1', capacity: 80, tone: 'violet', device: { kind: 'breaker', label: 'QA', rating: 63, closed: true }, via: { wide: [[2.3, 1.6]], tall: [[1.07, 2]] }, deviceAt: { wide: 0.71, tall: 0.79 } },
+    { id: 'QB', from: 'hub', to: 'bus-b1', capacity: 80, tone: 'blue', device: { kind: 'breaker', label: 'QB', rating: 63, closed: true }, via: { wide: [[2.3, 5.2]], tall: [[4.93, 2]] }, deviceAt: { wide: 0.71, tall: 0.75 } },
+    { id: 'C1', from: 'bus-a1', to: 'bus-a2', capacity: 40, device: { kind: 'cooler', label: 'C1', ices: 'J1' }, deviceAt: { wide: 0.289, tall: 0.325 }, meterAt: { wide: 0.75, tall: 0.763 } },
+    { id: 'b-trunk', from: 'bus-b1', to: 'bus-b2', capacity: 80 },
+    { id: 'store-feed', from: 'bus-b1', to: 'cold-store', capacity: 63 },
+    { id: 'a-spur', from: 'bus-a2', to: 'J1', capacity: 63 },
+    { id: 'b-spur', from: 'bus-b2', to: 'J1', capacity: 63 },
+    { id: 'green-feed', from: 'J1', to: 'greenhouses', capacity: 63 },
+    { id: 'old-feed', from: 'bus-a2', to: 'old-town', capacity: 63 },
+    { id: 'new-feed', from: 'bus-b2', to: 'new-town', capacity: 63 },
+    { id: 'hospital-feed', from: 'bus-b2', to: 'hospital', capacity: 63, via: { wide: [[8.35, 6.4]], tall: [[5.87, 5.93], [5.87, 8.2], [4.93, 8.2]] } },
+  ],
+  hold: 2,
+  par: 0,
+  allowedTrips: 0,
+}

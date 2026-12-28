@@ -2,9 +2,10 @@
 import { computed } from 'vue'
 import { timeOfDay } from '../composables/clock'
 import { deviceSize } from '../composables/parts'
-import type { DeviceDef, DeviceState } from '../sim/types'
+import { COOLING } from '../sim/cooling'
+import type { Cooling, DeviceDef, DeviceState } from '../sim/types'
 
-const props = defineProps<{ def: DeviceDef, device: DeviceState, load: number, live: boolean, oversized: boolean, color: string, over?: boolean }>()
+const props = defineProps<{ def: DeviceDef, device: DeviceState, load: number, live: boolean, oversized: boolean, color: string, over?: boolean, frozen?: boolean, cooling?: Cooling, limit?: number }>()
 
 const size = computed(() => deviceSize(props.def.kind))
 const rating = computed(() => props.def.kind === 'breaker' ? props.def.rating : props.device.rating)
@@ -28,15 +29,17 @@ const status = computed<{ text: string, tone?: 'bad' | 'warn' }>(() => {
     :data-tone="status.tone"
     :data-empty="(def.kind === 'fuse' && device.rating === null) || undefined"
   >
+    <!-- Above the ice, which lies at z-10 -->
     <template v-if="def.kind === 'switch'">
-      <svg class="contact h-3.5 w-6 shrink-0 overflow-visible" viewBox="0 0 24 14" aria-hidden="true" :style="{ '--c': live && device.closed ? color : undefined }">
+      <svg class="contact relative z-20 h-3.5 w-6 shrink-0 overflow-visible" viewBox="0 0 24 14" aria-hidden="true" :style="{ '--c': live && device.closed ? color : undefined }">
         <path d="M4 9H20" class="contact-arm" :class="{ 'contact-open': !device.closed }" />
         <circle cx="4" cy="9" r="2.5" class="contact-end" />
         <circle cx="20" cy="9" r="2.5" class="contact-end" />
       </svg>
-      <span class="min-w-0 flex-1 text-left leading-[13px]">
+      <span class="relative z-20 min-w-0 flex-1 text-left leading-[13px]">
         <span class="block text-xs leading-[14px] font-medium text-highlighted">{{ def.label }}</span>
-        <span class="block text-[11px] leading-[13px]" :class="device.closed ? 'text-default' : 'text-muted'">{{ device.closed ? 'Closed' : 'Open' }}</span>
+        <span v-if="frozen" class="block text-[11px] leading-[13px] font-medium text-highlighted">Frozen</span>
+        <span v-else class="block text-[11px] leading-[13px]" :class="device.closed ? 'text-default' : 'text-muted'">{{ device.closed ? 'Closed' : 'Open' }}</span>
       </span>
     </template>
 
@@ -48,6 +51,17 @@ const status = computed<{ text: string, tone?: 'bad' | 'warn' }>(() => {
       <span class="min-w-0 flex-1 text-left whitespace-nowrap">
         <span class="block text-xs leading-[15px] font-medium text-highlighted">{{ def.label }}</span>
         <span class="block text-[11px] leading-[14px] tabular-nums" :class="device.closed ? 'text-default' : 'text-muted'">{{ device.closed ? `To ${timeOfDay(device.from! + def.minutes)}` : over ? 'Done' : `At ${timeOfDay(device.from!)}` }}</span>
+      </span>
+    </template>
+
+    <template v-else-if="def.kind === 'cooler'">
+      <UIcon name="i-lucide-snowflake" class="relative z-20 size-4 shrink-0" :style="{ color: cooling ? 'var(--pw-ice)' : 'var(--ui-text-dimmed)' }" />
+      <span class="relative z-20 min-w-0 flex-1 text-left whitespace-nowrap">
+        <span class="flex items-center gap-1.5 text-xs leading-[15px] font-medium text-highlighted">
+          {{ def.label }}
+          <span class="flex items-end gap-[2px]" aria-hidden="true"><span v-for="i in 2" :key="i" class="cool-step" :data-on="cooling! >= i || undefined" /></span>
+        </span>
+        <span class="block text-[11px] leading-[14px] tabular-nums" :class="cooling ? 'text-default' : 'text-muted'">{{ COOLING[cooling!].label }} · {{ limit }} A</span>
       </span>
     </template>
 
@@ -126,6 +140,10 @@ const status = computed<{ text: string, tone?: 'bad' | 'warn' }>(() => {
 .dial-ring { fill: rgb(255 255 255 / 0.05); stroke: var(--c); stroke-width: 1.5; }
 .dial[data-on] .dial-ring { fill: color-mix(in srgb, var(--c) 25%, transparent); }
 .dial-hands { fill: none; stroke: #fff; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+.cool-step { width: 3px; height: 9px; border-radius: 1.5px; background: rgb(255 255 255 / 0.2); transition: background-color 180ms ease; }
+.cool-step:first-child { height: 6px; }
+.cool-step[data-on] { background: var(--pw-ice); }
 
 .cartridge-body { fill: rgb(255 255 255 / 0.07); stroke: rgb(255 255 255 / 0.4); }
 .cartridge-wire { fill: none; stroke: #fff; stroke-width: 1.5; stroke-linecap: round; }

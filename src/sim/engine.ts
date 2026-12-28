@@ -1,6 +1,7 @@
 import { DT, demandOf, jobNow, minuteOf, rateOf, timeOf, valueAt, within } from './clock'
+import { capacityOf, chillerOf, COOLING, coolingOn, isFrozen } from './cooling'
 import { conducts, joined, passes, solve, SHORT_AT, type Flows } from './network'
-import type { Action, ActionResult, FuseNeed, LevelDef, LineId, LoadDef, LossReason, NodeId, Objective, SimState } from './types'
+import type { Action, ActionResult, ChillerDef, FuseNeed, LevelDef, LineDef, LineId, LoadDef, LossReason, NodeId, Objective, SimState } from './types'
 
 export { DT, timeOf }
 
@@ -24,6 +25,12 @@ const SEEP = 0.05
 
 const FUSE_TOLERANCE = 1e-6
 
+/** Seconds for a dead cable on full cooling to freeze the part beside it, about */
+const ICE_TIME = 2
+const THAW_TIME = 5
+/** Share of ice from which it is reported */
+const ICING_AT = 0.3
+
 /** Seconds of warning before a crew arrives */
 const CREW_NOTICE = 10
 
@@ -37,6 +44,7 @@ export function createState(level: LevelDef, seed = 0): SimState {
     loads: {},
     boxes: {},
     stores: {},
+    jackets: {},
     feeds: {},
     lines: {},
     devices: {},
@@ -51,7 +59,7 @@ export function createState(level: LevelDef, seed = 0): SimState {
     if (n.kind === 'source') state.sources[n.id] = { tripped: false, output: 0, heat: 0 }
     if (n.kind === 'selector') state.selectors[n.id] = n.initial
     if (n.kind === 'load') state.loads[n.id] = { supplied: false, battery: n.battery ?? 0, served: (n.jobs ?? []).map(() => 0), starting: 0 }
-    if (n.kind === 'store') state.stores[n.id] = { mode: 'rest', charge: n.initial }
+    if (n.kind === 'store' || n.kind === 'chiller') state.stores[n.id] = { mode: 'rest', charge: n.initial }
     if (n.kind === 'box') state.boxes[n.id] = { leaking: false, water: 0, live: false, isolated: false, inspected: false, repaired: false }
   }
   for (const l of level.lines) {
@@ -59,8 +67,9 @@ export function createState(level: LevelDef, seed = 0): SimState {
     const d = l.device
     if (d) {
       const rating = d.kind === 'breaker' || d.kind === 'fuse' ? d.rating : null
-      const closed = d.kind === 'fuse' ? rating !== null : d.kind === 'timer' ? false : d.closed
+      const closed = d.kind === 'fuse' ? rating !== null : d.kind === 'timer' ? false : d.kind === 'cooler' || d.closed
       state.devices[l.id] = { closed, tripped: false, rating, blown: false, heat: 0, ...(d.kind === 'timer' && { from: d.from }) }
+      if (d.kind === 'cooler') state.jackets[l.id] = { cooling: 0, ice: 0, frozen: false }
     }
   }
   runTimers(level, state)
@@ -82,11 +91,13 @@ export function apply(level: LevelDef, state: SimState, action: Action): ActionR
 
 function perform(level: LevelDef, state: SimState, action: Action): ActionResult {
   const no = (reason: string): ActionResult => ({ ok: false, reason })
+  const part = action.type === 'toggle' ? action.line : action.type === 'select' ? action.node : ''
+  if (isFrozen(level, state, part)) return no('Frozen solid. Cool the cable less, and its load will thaw it.')
   switch (action.type) {
     case 'toggle': {
       const device = state.devices[action.line]
       const kind = level.lines.find(l => l.id === action.line)?.device?.kind
-      if (!device || kind === 'fuse') return no('Nothing to switch here.')
+      if (!device || kind === 'fuse' || kind === 'cooler') return no('Nothing to switch here.')
       if (kind === 'timer') return no('This switch follows its clock. Move its start instead.')
       if (device.tripped) device.tripped = false
       else device.closed = !device.closed
@@ -128,8 +139,16 @@ function perform(level: LevelDef, state: SimState, action: Action): ActionResult
     }
     case 'mode': {
       const store = state.stores[action.node]
+      const chiller = level.nodes.find(n => n.id === action.node)?.kind === 'chiller'
       if (!store) return no('This is not a battery bank.')
+      if (chiller && action.mode === 'supply') return no('A cold store gives no power.')
       store.mode = action.mode
+      return { ok: true }
+    }
+    case 'cool': {
+      const jacket = state.jackets[action.line]
+      if (!jacket) return no('There is no cooling here.')
+      jacket.cooling = action.cooling
       return { ok: true }
     }
     case 'program': {
@@ -236,6 +255,7 @@ function passTime(level: LevelDef, state: SimState, seconds: number) {
       if (before < n.capacity && store.charge === n.capacity) state.events.push({ type: 'full', node: n.id })
       if (before > 0 && store.charge === 0) state.events.push({ type: 'empty', node: n.id })
     }
+    if (n.kind === 'chiller') runTank(state, n, minutes)
     if (n.kind !== 'load') continue
     const load = state.loads[n.id]!
     load.starting = Math.max(0, load.starting - seconds)
@@ -255,6 +275,20 @@ function passTime(level: LevelDef, state: SimState, seconds: number) {
       lose(state, { kind: 'missed', load: n.id })
     }
   }
+}
+
+/** Coolant is made while the cold store has power, and shuts itself off once the tank is full */
+function runTank(state: SimState, chiller: ChillerDef, minutes: number) {
+  const tank = state.stores[chiller.id]!
+  const before = tank.charge
+  const used = Object.values(state.jackets).reduce((n, j) => n + COOLING[j.cooling].use, 0)
+  const made = state.feeds[chiller.id]! < 0 ? chiller.makes : 0
+  tank.charge = Math.min(chiller.capacity, Math.max(0, before + (made - used) * minutes))
+  if (tank.mode === 'charge' && tank.charge === chiller.capacity) {
+    tank.mode = 'rest'
+    state.events.push({ type: 'full', node: chiller.id })
+  }
+  if (before > 0 && tank.charge === 0) state.events.push({ type: 'empty', node: chiller.id })
 }
 
 const jobsOf = (level: LevelDef) => level.nodes.filter((n): n is LoadDef => n.kind === 'load' && !!n.jobs)
@@ -367,7 +401,7 @@ function write(level: LevelDef, state: SimState, flows: Flows) {
   }
   for (const n of level.nodes) {
     if (n.kind === 'source') state.sources[n.id]!.output = flows.sources[n.id]!
-    if (n.kind === 'renewable' || n.kind === 'store') state.feeds[n.id] = flows.feeds[n.id] ?? 0
+    if (n.kind === 'renewable' || n.kind === 'store' || n.kind === 'chiller') state.feeds[n.id] = flows.feeds[n.id] ?? 0
     if (n.kind === 'load') {
       const load = state.loads[n.id]!
       const supplied = flows.live.has(n.id)
@@ -401,7 +435,8 @@ function heatUp(level: LevelDef, state: SimState) {
     }
     const before = line.heat
     const onFire = line.damage > FIRE_AT
-    line.heat += ((line.flow / l.capacity) ** 2 - line.heat) * DT / CABLE_WARMUP
+    line.heat += ((line.flow / l.capacity) ** 2 - COOLING[coolingOn(level, state, l.id)].relief - line.heat) * DT / CABLE_WARMUP
+    growIce(level, state, l)
     if (line.heat > 1) line.damage += (line.heat - 1) * DT / CABLE_DAMAGE_TIME
     if (before <= 1 && line.heat > 1) state.events.push({ type: 'smoke', line: l.id })
     if (!onFire && line.damage > FIRE_AT) state.events.push({ type: 'fire', line: l.id })
@@ -416,6 +451,21 @@ function heatUp(level: LevelDef, state: SimState) {
     const source = state.sources[n.id]!
     source.heat = memory(source.heat, source.output / n.capacity, SOURCE_TIME)
     if (source.heat >= 1 && !source.tripped) tripSource(state, n.id)
+  }
+}
+
+/** Ice creeps from a cable that is colder than freezing to the part beside it, and goes the way it came */
+function growIce(level: LevelDef, state: SimState, line: LineDef) {
+  if (line.device?.kind !== 'cooler') return
+  const jacket = state.jackets[line.id]!
+  const { heat } = state.lines[line.id]!
+  const part = line.device.ices
+  const before = jacket.ice
+  jacket.ice = heat < 0 ? Math.min(1, before - heat * DT / ICE_TIME) : Math.max(0, before - (0.1 + heat) * DT / THAW_TIME)
+  if (before < ICING_AT && jacket.ice >= ICING_AT) state.events.push({ type: 'icing', part })
+  if (jacket.frozen !== (jacket.frozen ? jacket.ice > 0.5 : jacket.ice >= 1)) {
+    jacket.frozen = !jacket.frozen
+    state.events.push({ type: jacket.frozen ? 'frozen' : 'thawed', part })
   }
 }
 
@@ -486,11 +536,11 @@ export function objectiveMet(level: LevelDef, state: SimState, objective: Object
   }
 }
 
-/** Load of a line against the tighter of its cable and its protection */
-export function lineRatio(level: LevelDef, state: SimState, id: LineId): number {
-  const line = level.lines.find(l => l.id === id)!
-  return Math.abs(state.lines[id]!.flow) / Math.min(line.capacity, state.devices[id]?.rating ?? Infinity)
-}
+/** The tighter of a cable and its protection, in amps */
+export const limitOf = (level: LevelDef, state: SimState, id: LineId) => Math.min(capacityOf(level, state, id), state.devices[id]?.rating ?? Infinity)
+
+/** Load of a line against its limit */
+export const lineRatio = (level: LevelDef, state: SimState, id: LineId) => Math.abs(state.lines[id]!.flow) / limitOf(level, state, id)
 
 export function overloaded(level: LevelDef, state: SimState): boolean {
   return level.lines.some(l => lineRatio(level, state, l.id) > 1 + FUSE_TOLERANCE || state.lines[l.id]!.heat > 1)
@@ -524,10 +574,10 @@ export interface Grade { lamps: 1 | 2 | 3, clean: boolean, fast: boolean }
 
 export function grade(level: LevelDef, state: SimState): Grade {
   const clean = state.trips <= level.allowedTrips
-  const { waiting, ready } = level.clock ?? {}
+  const { waiting, ready, spare } = level.clock ?? {}
   const fast = waiting !== undefined
     ? state.waited <= waiting + 1e-3
-    : ready !== undefined ? (state.readyAt ?? Infinity) <= ready : timeOf(state) <= level.par
+    : spare !== undefined ? state.stores[chillerOf(level)!.id]!.charge >= spare : ready !== undefined ? (state.readyAt ?? Infinity) <= ready : timeOf(state) <= level.par
   return { lamps: (1 + Number(clean) + Number(fast)) as Grade['lamps'], clean, fast }
 }
 
@@ -554,9 +604,10 @@ export function forecast(level: LevelDef, state: SimState, lines: LineId[]): Loa
     for (const line of lines) {
       const amps = Math.round(Math.abs(state.lines[line]!.flow))
       const last = open.get(line)
-      if (last?.amps === amps) continue
+      const ratio = lineRatio(level, state, line)
+      if (last?.amps === amps && last.ratio === ratio) continue
       if (last) last.end = timeOf(state)
-      const next = { line, amps, ratio: lineRatio(level, state, line), start: timeOf(state) }
+      const next = { line, amps, ratio, start: timeOf(state) }
       open.set(line, next)
       if (amps) segments.push(next)
     }

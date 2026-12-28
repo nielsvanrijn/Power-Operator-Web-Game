@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { pathOf, splitFree, toD } from '../composables/geometry'
 import { toneColor } from '../composables/parts'
 import type { Surges } from '../composables/surge'
+import { chillerOf } from '../sim/cooling'
 import { lineRatio } from '../sim/engine'
 import { traceFeeds } from '../sim/feed'
 import type { LayoutName, LevelDef, SimState } from '../sim/types'
@@ -27,6 +28,26 @@ const cables = computed(() => shapes.value.map((s) => {
   return { ...s, tones, hot: line.hot, ratio, flowing: Math.abs(line.flow) > 0.5, back: line.flow < 0, over: ratio > 1.000001, burnt: line.burnt }
 }))
 
+/** Cooling jackets: the cable they wrap, the pipe that feeds them, and the way the ice takes to a switch or junction */
+const jackets = computed(() => {
+  const chiller = chillerOf(props.level)
+  return props.level.lines.flatMap((l) => {
+    if (l.device?.kind !== 'cooler' || !chiller) return []
+    const { ices } = l.device
+    const [x0, y0] = [chiller.at[props.layout][0] * props.ux, chiller.at[props.layout][1] * props.uy]
+    const [x, y] = splitFree(props.level, l, props.layout, { ux: props.ux, uy: props.uy }, l.deviceAt?.[props.layout]).at
+    const shape = shapes.value.find(s => s.id === l.id)!
+    const creep = props.level.lines.find(o => o.id === ices || [[o.from, o.to], [o.to, o.from]].some(([a, b]) => a === ices && (b === l.from || b === l.to)))!
+    const way = shapes.value.find(s => s.id === creep.id)!
+    const { cooling, ice } = props.state?.jackets[l.id] ?? { cooling: 0, ice: 0 }
+    return [{
+      id: l.id, d: shape.whole, cooling, ice,
+      pipe: props.layout === 'wide' ? `M${x0} ${y0}H${x}V${y}` : `M${x0} ${y0}V${y}H${x}`,
+      way: creep.id === ices ? way.halves[0] : way.whole,
+    }]
+  })
+})
+
 /** Fills a cable in step with the power that runs into it */
 function fill(id: string, half: number) {
   const s = props.surges?.lines[id]?.[half]
@@ -38,6 +59,13 @@ const filled = (id: string) => Math.max(0, ...(props.surges?.lines[id] ?? []).ma
 </script>
 
 <template>
+  <g v-for="j in jackets" :key="`${j.id} jacket`" fill="none" class="jacket" :data-cooling="j.cooling || undefined">
+    <path :d="j.pipe" class="jacket-pipe" />
+    <path v-if="j.cooling" :d="j.pipe" class="jacket-stream" />
+    <path :d="j.d" class="jacket-wall" />
+    <path :d="j.d" class="jacket-core" />
+    <path v-if="j.ice > 0.02" :d="j.way" pathLength="1" class="jacket-ice" :stroke-dasharray="`${j.ice} 2`" />
+  </g>
   <g v-for="c in cables" :key="c.id" fill="none" stroke-linejoin="round">
     <path :d="c.whole" class="cable-gap" />
     <path :d="c.whole" class="cable" :class="{ 'cable-burnt': c.burnt }" />
@@ -54,6 +82,17 @@ const filled = (id: string) => Math.max(0, ...(props.surges?.lines[id] ?? []).ma
 </template>
 
 <style>
+.jacket { --c: rgb(255 255 255 / 0.22); }
+.jacket[data-cooling="1"] { --c: color-mix(in srgb, var(--pw-ice) 55%, transparent); }
+.jacket[data-cooling="2"] { --c: var(--pw-ice); }
+.jacket-pipe { stroke: rgb(255 255 255 / 0.16); stroke-width: 4; }
+.jacket-stream { stroke: var(--pw-ice); stroke-width: 2; stroke-dasharray: 3 9; animation: jacket-stream 0.9s linear infinite; }
+.jacket[data-cooling="1"] .jacket-stream { animation-duration: 1.8s; }
+.jacket-wall { stroke: var(--c); stroke-width: 19; transition: stroke 0.4s ease; }
+.jacket-core { stroke: var(--pw-card); stroke-width: 17; }
+.jacket-ice { stroke: var(--pw-ice); stroke-opacity: 0.45; stroke-width: 12; }
+@keyframes jacket-stream { to { stroke-dashoffset: -12; } }
+
 .cable-gap { stroke: var(--pw-card); stroke-width: 9; }
 .cable { stroke: var(--pw-dead); stroke-width: 1.75; }
 .cable-halo { stroke-opacity: 0.17; transition: stroke-width 0.3s var(--pw-ease), stroke-opacity 0.3s ease; }

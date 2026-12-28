@@ -50,9 +50,22 @@ export interface StoreDef extends NodeBase {
   supply: number
 }
 
-export type NodeDef = SourceDef | BusDef | SelectorDef | LoadDef | BoxDef | EarthDef | RenewableDef | StoreDef
+/** A cold store with a tank of coolant for every jacket on the board */
+export interface ChillerDef extends NodeBase {
+  kind: 'chiller'
+  /** In litres */
+  capacity: number
+  initial: number
+  /** Amps it draws while making coolant */
+  charging: number
+  /** Litres per minute */
+  makes: number
+}
+
+export type NodeDef = SourceDef | BusDef | SelectorDef | LoadDef | BoxDef | EarthDef | RenewableDef | StoreDef | ChillerDef
 
 export type StoreMode = 'rest' | 'charge' | 'supply'
+export type Cooling = 0 | 1 | 2
 
 /** From and to, in minutes since midnight */
 export type Span = readonly [from: number, to: number]
@@ -71,6 +84,8 @@ export type DeviceDef =
   | { kind: 'fuse', label: string, rating: number | null }
   /** Closes by itself at a set time, for a fixed number of minutes */
   | { kind: 'timer', label: string, from: number, minutes: number, within: Span }
+  /** A cooling jacket: the cable takes more, but too cold for its load it freezes the switch or junction in `ices` */
+  | { kind: 'cooler', label: string, ices: string }
 
 /** Colour of a feeder and of everything it supplies */
 export type Tone = 'blue' | 'violet'
@@ -104,6 +119,8 @@ export interface ClockDef {
   waiting?: number
   /** Third lamp instead: the time all jobs have to be done by */
   ready?: number
+  /** Third lamp instead: the litres of coolant to have left */
+  spare?: number
 }
 
 /** Branches that come down on cables, each a short that burns away in the same flash */
@@ -178,6 +195,8 @@ export type Goal =
   | { kind: 'selected', id: string }
   | { kind: 'inspected' | 'repaired', node: NodeId }
   | { kind: 'mode', node: NodeId, mode: StoreMode }
+  | { kind: 'cooled', line: LineId, cooling: Cooling }
+  | { kind: 'frozen' | 'thawed', part: string }
   | { kind: 'charged', node: NodeId, amount: number }
   /** A job done, or a motor up to speed */
   | { kind: 'served' | 'running', node: NodeId }
@@ -211,7 +230,7 @@ export interface LineState {
   live: boolean
   /** Whether the stretch from each end up to the device is energised */
   hot: [boolean, boolean]
-  /** Settles at (load / capacity)²; damage starts above 1 */
+  /** Settles at (load / capacity)², less what a jacket carries off; damage starts above 1 */
   heat: number
   damage: number
   burnt: boolean
@@ -226,6 +245,13 @@ export interface LoadState {
   starting: number
 }
 export interface StoreState { mode: StoreMode, charge: number }
+export interface JacketState {
+  cooling: Cooling
+  /** 0–1 on the part it can freeze */
+  ice: number
+  /** Stuck from full ice until half of it is gone */
+  frozen: boolean
+}
 export interface SourceState { tripped: boolean, output: number, heat: number }
 export interface BoxState {
   leaking: boolean
@@ -257,6 +283,8 @@ export type SimEvent =
   | { type: 'timer', line: LineId }
   | { type: 'starting', node: NodeId }
   | { type: 'full' | 'empty', node: NodeId }
+  /** Ice starts to grow on a switch or junction, locks it, and lets go again */
+  | { type: 'icing' | 'frozen' | 'thawed', part: string }
   | { type: 'won' }
   | { type: 'lost', reason: LossReason }
 
@@ -277,7 +305,9 @@ export interface SimState {
   selectors: Record<NodeId, number>
   loads: Record<NodeId, LoadState>
   boxes: Record<NodeId, BoxState>
+  /** Battery banks, and the tank of a cold store */
   stores: Record<NodeId, StoreState>
+  jackets: Record<LineId, JacketState>
   /** Amps renewables and stores feed in; negative while charging */
   feeds: Record<NodeId, number>
   lines: Record<LineId, LineState>
@@ -304,6 +334,7 @@ export type Action =
   | { type: 'repair', node: NodeId }
   | { type: 'reset-source', node: NodeId }
   | { type: 'mode', node: NodeId, mode: StoreMode }
+  | { type: 'cool', line: LineId, cooling: Cooling }
   | { type: 'program', line: LineId, from: number }
 
 export type ActionResult = { ok: true } | { ok: false, reason: string }

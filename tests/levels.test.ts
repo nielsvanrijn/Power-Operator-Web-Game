@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { LEVELS } from '../src/levels'
 import { byTheClock } from '../src/levels/by-the-clock'
 import { coldStart } from '../src/levels/cold-start'
+import { deepFreeze } from '../src/levels/deep-freeze'
 import { eveningPeak } from '../src/levels/evening-peak'
 import { firstLight } from '../src/levels/first-light'
 import { firstToTrip } from '../src/levels/first-to-trip'
@@ -10,6 +11,7 @@ import { shortSupply } from '../src/levels/short-supply'
 import { twoHands } from '../src/levels/two-hands'
 import { wetFeet } from '../src/levels/wet-feet'
 import { minuteOf } from '../src/sim/clock'
+import { capacityOf } from '../src/sim/cooling'
 import { apply, createState, forecast, grade, leakingBox, objectiveMet, overloaded, step, timeOf } from '../src/sim/engine'
 import type { Action, LevelDef, SimState, StoreMode } from '../src/sim/types'
 
@@ -542,8 +544,82 @@ describe('First to Trip', () => {
     expect(FUSES.filter(x => s.devices[x]!.blown)).toEqual(['station-feed'])
     expect(s.loads['old-town']!.supplied).toBe(true)
   })
+})
 
+describe('trainings', () => {
   it('has a training for every shift that names one', () => {
     for (const x of LEVELS) if (x.prepare) expect(LEVELS.find(y => y.id === x.prepare)?.training, x.id).toBeDefined()
+  })
+})
+
+describe('Deep Freeze', () => {
+  const l = deepFreeze
+  const mode = (m: StoreMode): Action => ({ type: 'mode', node: 'cold-store', mode: m })
+  const cool = (cooling: 0 | 1 | 2): Action => ({ type: 'cool', line: 'C1', cooling })
+  const until = (s: SimState, hour: number) => wait(l, s, () => minuteOf(l, s) >= hour * 60)
+  const start = (s: SimState) => {
+    until(s, 16.2)
+    act(l, s, select('J1', 0), mode('charge'))
+    until(s, 17.4)
+    act(l, s, mode('rest'))
+  }
+
+  it('is won by cooling only while the load is there', () => {
+    const s = createState(l)
+    start(s)
+    until(s, 18.25)
+    act(l, s, cool(2))
+    until(s, 19.25)
+    act(l, s, cool(0))
+    until(s, 19.8)
+    act(l, s, mode('charge'))
+    until(s, 20.3)
+    act(l, s, mode('rest'), select('J1', 1))
+    until(s, 20.5)
+    act(l, s, cool(2))
+    until(s, 21.75)
+    act(l, s, cool(0))
+    wait(l, s, 200)
+    expect(s.status).toBe('won')
+    expect(grade(l, s).lamps).toBe(3)
+  })
+
+  it('freezes J1 when the cooling stays on after the evening peak', () => {
+    const s = createState(l)
+    start(s)
+    until(s, 18.25)
+    act(l, s, cool(2))
+    until(s, 19.8)
+    expect(apply(l, s, select('J1', 1))).toMatchObject({ ok: false, reason: expect.stringContaining('Frozen') })
+    act(l, s, cool(0))
+    until(s, 20.4)
+    act(l, s, select('J1', 1))
+  })
+
+  it('burns the old cable without cooling, or once the coolant is gone', () => {
+    const s = createState(l)
+    start(s)
+    wait(l, s, 200)
+    expect(s.loss).toEqual({ kind: 'burnt', line: 'C1' })
+
+    const dry = createState(l)
+    act(l, dry, select('J1', 0), cool(2))
+    until(dry, 18)
+    expect(dry.stores['cold-store']!.charge).toBe(0)
+    expect(capacityOf(l, dry, 'C1')).toBe(40)
+  })
+
+  it('has no room for the cold store until J1 is turned', () => {
+    const s = createState(l)
+    act(l, s, mode('charge'))
+    wait(l, s, 30)
+    expect(s.devices.QB!.tripped).toBe(true)
+  })
+
+  it('forecasts when the tank runs dry', () => {
+    const s = createState(l)
+    act(l, s, select('J1', 0), cool(2))
+    const limits = forecast(l, structuredClone(s), ['C1']).filter(x => x.amps === 35).map(x => x.ratio.toFixed(2))
+    expect(limits.slice(0, 2)).toEqual(['0.58', '0.88'])
   })
 })

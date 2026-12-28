@@ -30,6 +30,8 @@ The simulation runs in fixed steps of 0.1 s, uses no random numbers and no wall-
 - **Sun and wind** feed in what they have, up to what their island uses. They cannot start a dead grid.
 - **Battery banks** charge, supply or rest. Charging makes them a customer; supplying works like sun and wind, until they are empty.
 - **Storms** drop branches on cables. Each is a short that burns away in the same flash, so it costs whatever protection opened. The plan shows how long the storm lasts, not when or where something falls; the seed picks one of a few fixed orders.
+- **Cooling jackets** raise what a cable can take: low by a quarter, full by half. They use coolant from one shared tank; without it a jacket does nothing. A cold store makes more, as a customer of the grid, and stops when the tank is full.
+- **Ice** grows when a jacket is colder than the load of its cable asks for, and creeps to the switch or junction beside it. Full ice locks that part until the current has thawed half of it. The load below which this happens is in the details of the jacket.
 - **Motors** draw a multiple of their normal current for the first seconds, every time power comes back.
 
 ## Components
@@ -47,6 +49,8 @@ The simulation runs in fixed steps of 0.1 s, uses no random numbers and no wall-
 | Timer | move its start | when it closes and opens |
 | Solar field, wind farm | – | what it gives now |
 | Battery bank | charge, supply, rest | how full it is, and the current in or out |
+| Cooling jacket | off, low, full | what the cable takes now, and when it is too cold |
+| Cold store | make coolant, rest | litres in the tank, and how long they last |
 
 ## Winning and losing
 
@@ -54,7 +58,7 @@ The simulation runs in fixed steps of 0.1 s, uses no random numbers and no wall-
 
 **Lose** when a cable burns through, a backup battery runs empty, a cellar floods, a job runs out of time, or the remaining fuses can no longer solve the level. Every loss names its cause and gives one concrete tip; a retry is one press away. A tripped breaker alone never ends a shift.
 
-**Grade**, up to three lamps: shift completed, clean work (no more trips and blown fuses than the level allows), and finished under par time. Shifts with a clock always last as long, so there the third lamp asks for something else, such as customers that hardly had to wait.
+**Grade**, up to three lamps: shift completed, clean work (no more trips and blown fuses than the level allows), and finished under par time. Shifts with a clock always last as long, so there the third lamp asks for something else, such as customers that hardly had to wait, or coolant left in the tank.
 
 ## What the effects mean
 
@@ -70,9 +74,12 @@ The simulation runs in fixed steps of 0.1 s, uses no random numbers and no wall-
 | Smoke | a cable is above its capacity; first warning |
 | Fire | that cable is about to burn through |
 | Water | this junction box is leaking |
+| Light frost | this jacket is cooling, or ice is growing on this switch or junction |
+| A block of ice with icicles | this switch or junction is frozen and does not move |
+| Ice breaking | it moves again |
 | Fireworks | shift completed |
 
-Every effect repeats something the board also says in text, shape and icon. Frost is reserved for coolant levels. Starlight, psychic force and sand have no meaning on a grid, so they stay out.
+Every effect repeats something the board also says in text, shape and icon. Labels and the position of a switch or junction stay in front of the ice. Starlight, psychic force and sand have no meaning on a grid, so they stay out.
 
 ## What the sounds mean
 
@@ -92,6 +99,9 @@ All sound is generated in the browser, there are no recordings. Like the effects
 | Bang | a short; its direction stays out of it while the box is unopened |
 | Two beeps, three beeps | a cable smokes, a cable burns |
 | Drip | water in a junction box |
+| Hiss of a valve | your hand on a cooling jacket |
+| Ticking, then a sharp crack | ice growing on a part, then locking it |
+| Glass falling | the ice lets go |
 
 Sound comes from the side of the screen where it happens, starts with the first press, and can be switched off anywhere.
 
@@ -118,7 +128,7 @@ The sources and their licence are in [THIRD-PARTY.md](THIRD-PARTY.md).
 
 ## Teaching
 
-Ten short training levels introduce the parts one by one, and with them the panels around the board. A guide points at one thing at a time: it explains with the clock stopped, or asks for an action and moves on once the board shows the result. Where time would run out while someone is still reading, the clock waits for that action too. Working ahead is fine, the guide skips what is already done, and it can be closed. Training has no lamps, only a list of what was learned.
+Eleven short training levels introduce the parts one by one, and with them the panels around the board. A guide points at one thing at a time: it explains with the clock stopped, or asks for an action and moves on once the board shows the result. Where time would run out while someone is still reading, the clock waits for that action too. Working ahead is fine, the guide skips what is already done, and it can be closed. Training has no lamps, only a list of what was learned.
 
 | Training | Parts | Panels |
 | --- | --- | --- |
@@ -132,6 +142,7 @@ Ten short training levels introduce the parts one by one, and with them the pane
 | 8 **Motors** | starting current, restarting after a trip | load |
 | 9 **Timers** | timer | planning first, moving bars, the forecast |
 | 10 **Fuse order** | two fuses in a row | faults |
+| 11 **Cooling** | cooling jacket, cold store, a frozen switch | faults |
 
 Each shift names the training that prepares for it, and its briefing offers that one as long as it has not been done.
 
@@ -150,7 +161,7 @@ In the shifts each level introduces one idea and combines it with the previous o
 | 7 | **Cold Start** | Restart a dead grid from one small generator; motors draw extra on starting | playable |
 | 8 | **Night Program** | Everything is planned beforehand: move the timers until the load fits, then watch | playable |
 | 9 | **First to Trip** | Selectivity: choose ratings so a fault takes out one street, not the town | playable |
-| 10 | **Deep Freeze** | Coolant keeps an undersized cable alive; too much freezes the switches (frost) | idea |
+| 10 | **Deep Freeze** | Coolant keeps an undersized cable alive; too much freezes the junction beside it | playable |
 | 11 | **Loose Contact** | An intermittent fault: arcing shows up only under load, so test section by section | idea |
 | 12 | **Salt Storm** | Wet Feet at scale: several leaks, one pump, and a choice about who goes dark first | idea |
 | 13 | **Island Mode** | The mainland link fails; balance local supply and demand on batteries | idea |

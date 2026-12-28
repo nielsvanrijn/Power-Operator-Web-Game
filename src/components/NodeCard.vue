@@ -6,11 +6,15 @@ import { timeOfDay } from '../composables/clock'
 import { loadStatus } from '../composables/plan'
 import { useGame } from '../composables/useGame'
 import { demandOf, minuteOf } from '../sim/clock'
+import { isFrozen } from '../sim/cooling'
 import type { LayoutName, NodeDef } from '../sim/types'
 
 const props = defineProps<{ node: NodeDef, layout: LayoutName, color: string }>()
 const { level, state } = useGame()
 
+const CARD_COLORS = { renewable: 'var(--pw-teal)', store: 'var(--pw-lime)', chiller: 'var(--pw-ice)' }
+
+const frozen = computed(() => isFrozen(level, state.value, props.node.id))
 const size = computed(() => nodeSize(props.node, props.layout))
 const tall = computed(() => props.layout === 'tall')
 const source = computed(() => state.value.sources[props.node.id])
@@ -21,6 +25,10 @@ const store = computed(() => state.value.stores[props.node.id])
 const feed = computed(() => Math.round(state.value.feeds[props.node.id] ?? 0))
 const storeText = computed(() => {
   const n = props.node
+  if (n.kind === 'chiller') {
+    const { mode, charge } = store.value!
+    return `${Math.floor(charge)} l · ${mode === 'rest' ? 'Rest' : feed.value ? `${Math.abs(feed.value)} A` : 'No power'}`
+  }
   if (n.kind !== 'store') return ''
   const { mode, charge } = store.value!
   const share = `${Math.round(charge / n.capacity * 100)} %`
@@ -77,7 +85,7 @@ const boxState = computed(() => {
   <span v-else-if="node.kind === 'bus'" class="part-card flex items-center justify-center rounded-full text-xs font-medium text-highlighted" :style="{ width: `${size[0]}px`, height: `${size[1]}px` }">{{ node.label }}</span>
 
   <span v-else-if="node.kind === 'selector'" class="part-card relative block rounded-full" :style="{ width: `${size[0]}px`, height: `${size[1]}px`, color: knob!.live ? color : 'var(--ui-text-highlighted)' }">
-    <svg viewBox="0 0 48 48" class="block size-12" fill="none" stroke-linecap="round" aria-hidden="true">
+    <svg viewBox="0 0 48 48" class="relative z-20 block size-12" fill="none" stroke-linecap="round" aria-hidden="true">
       <path v-for="p in knob!.ports" :key="p" d="M24 24H48" class="knob-rest" :class="{ 'knob-taken': p === knob!.chosen }" :style="{ rotate: `${p}deg` }" />
       <g v-for="part in ['knob-halo', 'knob-line']" :key="part" :class="part">
         <path d="M24 24H48" :style="{ rotate: `${knob!.common}deg` }" />
@@ -85,7 +93,7 @@ const boxState = computed(() => {
       </g>
       <circle cx="24" cy="24" r="4" class="knob-hub" />
     </svg>
-    <span class="knob-label absolute -left-3 rounded-[5px] px-1.5 text-[11px] leading-[18px] font-medium text-highlighted" :class="tall ? '-bottom-2.5' : '-top-2.5'">{{ node.label }}</span>
+    <span class="knob-label absolute z-20 whitespace-nowrap right-[35px] rounded-[5px] px-1.5 text-[11px] leading-[18px] font-medium text-highlighted" :class="tall ? '-bottom-2.5' : '-top-2.5'"><UIcon v-if="frozen" name="i-lucide-snowflake" class="mr-1 inline-block size-3 align-[-2px] text-info" />{{ node.label }}{{ frozen ? ' frozen' : '' }}</span>
   </span>
 
   <span
@@ -123,18 +131,18 @@ const boxState = computed(() => {
   </span>
 
   <span
-    v-else-if="node.kind === 'renewable' || node.kind === 'store'"
+    v-else-if="node.kind === 'renewable' || node.kind === 'store' || node.kind === 'chiller'"
     class="part-card relative flex items-center gap-2 px-2.5"
-    :class="node.kind === 'store' && 'pb-1.5'"
-    :data-on="feed > 0 || undefined"
-    :style="{ 'width': `${size[0]}px`, 'height': `${size[1]}px`, '--c': node.kind === 'store' ? 'var(--pw-lime)' : 'var(--pw-teal)' }"
+    :class="node.kind !== 'renewable' && 'pb-1.5'"
+    :data-on="feed > 0 || (node.kind === 'chiller' && feed < 0) || undefined"
+    :style="{ 'width': `${size[0]}px`, 'height': `${size[1]}px`, '--c': CARD_COLORS[node.kind] }"
   >
-    <UIcon v-if="!tall" :name="node.kind === 'renewable' ? node.icon : store!.mode === 'charge' ? 'i-lucide-battery-charging' : 'i-lucide-battery-medium'" class="load-icon size-4 shrink-0" />
+    <UIcon v-if="!tall" :name="node.kind === 'renewable' ? node.icon : node.kind === 'chiller' ? 'i-lucide-thermometer-snowflake' : store!.mode === 'charge' ? 'i-lucide-battery-charging' : 'i-lucide-battery-medium'" class="load-icon size-4 shrink-0" />
     <span class="min-w-0 text-left whitespace-nowrap">
       <span class="block text-xs leading-[15px] font-medium text-highlighted">{{ node.label }}</span>
-      <span class="block text-[11px] leading-[14px] text-muted tabular-nums">{{ node.kind === 'store' ? storeText : feed ? `Gives ${feed} A` : 'Nothing now' }}</span>
+      <span class="block text-[11px] leading-[14px] text-muted tabular-nums">{{ node.kind !== 'renewable' ? storeText : feed ? `Gives ${feed} A` : 'Nothing now' }}</span>
     </span>
-    <span v-if="node.kind === 'store'" class="track absolute inset-x-2.5 bottom-1.5 h-[3px]" aria-hidden="true"><span :style="{ '--c': 'var(--pw-lime)', 'width': `${store!.charge / node.capacity * 100}%` }" /></span>
+    <span v-if="node.kind !== 'renewable'" class="track absolute inset-x-2.5 bottom-1.5 h-[3px]" aria-hidden="true"><span :style="{ '--c': CARD_COLORS[node.kind], 'width': `${store!.charge / node.capacity * 100}%` }" /></span>
   </span>
 
   <span v-else-if="crew !== 'in'" class="part-card flex items-center gap-2 px-2.5" :class="tall && 'gap-1.5 px-2'" :style="{ width: `${size[0]}px`, height: `${size[1]}px` }">

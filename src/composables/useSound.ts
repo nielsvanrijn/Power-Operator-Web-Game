@@ -30,6 +30,9 @@ export const EVENT_CUES: Record<SimEvent['type'], Cue> = {
   'starting': 'motor',
   'full': 'good',
   'empty': 'lost-supply',
+  'icing': 'frost',
+  'frozen': 'freeze',
+  'thawed': 'thaw',
   'won': 'won',
   'lost': 'lost',
 }
@@ -45,6 +48,7 @@ export function actionCue(level: LevelDef, action: Action, closed: boolean): Cue
     case 'fuse': return action.rating === null ? 'fuse-out' : 'fuse-in'
     case 'reset-source': return 'breaker-on'
     case 'mode': return 'turn'
+    case 'cool': return 'valve'
     case 'program': return 'tick'
     default: return undefined
   }
@@ -83,7 +87,7 @@ export function useSound(game: Game) {
       if (performance.now() - heard > 50) row = 0
       heard = performance.now()
       const step = e.type === 'supplied' || e.type === 'lost-supply' ? row++ : 0
-      const id = 'line' in e ? e.line : 'node' in e ? e.node : undefined
+      const id = 'line' in e ? e.line : 'node' in e ? e.node : 'part' in e ? e.part : undefined
       // Where a hidden leak shorts stays for the player to find out
       const secret = e.type === 'short' && state.value.boxes[e.node]?.inspected === false
       const delay = e.type === 'won' || e.type === 'lost' ? 0.35 : e.type === 'supplied' ? 0.12 + step * 0.08 : step * 0.07

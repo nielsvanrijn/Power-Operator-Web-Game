@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, useTemplateRef } from 'vue'
 import { lasting, minutesLabel, timeOfDay } from '../composables/clock'
+import { partLabel } from '../composables/messages'
 import { useGame } from '../composables/useGame'
 import HoldButton from '../effects/hold-button/HoldButton.vue'
 import { demandOf, minuteOf } from '../sim/clock'
+import { capacityOf, coolantLasts, COOLING, icesBelow } from '../sim/cooling'
 import { repairBlocker } from '../sim/engine'
-import type { LoadDef, StoreMode } from '../sim/types'
+import type { Cooling, LoadDef, StoreMode } from '../sim/types'
 
 const { level, state, selected, refusal, act, select } = useGame()
 
@@ -36,13 +38,20 @@ const title = computed(() => {
   if (node.value) return node.value.label
   const d = line.value?.device
   if (!d) return ''
-  return `${{ switch: 'Switch', breaker: 'Breaker', fuse: 'Fuse holder', timer: 'Timer' }[d.kind]} ${d.label}`
+  return `${{ switch: 'Switch', breaker: 'Breaker', fuse: 'Fuse holder', timer: 'Timer', cooler: 'Cooling jacket' }[d.kind]} ${d.label}`
 })
 
 /** A timer that has started stays where it is */
 const movable = computed(() => state.value.tick === 0 || device.value!.from! > minuteOf(level, state.value))
 
 const MODES: { mode: StoreMode, label: string }[] = [{ mode: 'charge', label: 'Charge' }, { mode: 'supply', label: 'Supply' }, { mode: 'rest', label: 'Rest' }]
+
+const SETTINGS: Cooling[] = [0, 1, 2]
+const modes = computed(() => node.value?.kind === 'chiller' ? [{ mode: 'charge' as const, label: 'Make coolant' }, { mode: 'rest' as const, label: 'Rest' }] : MODES)
+const lasts = computed(() => {
+  const seconds = coolantLasts(level, state.value)
+  return seconds === Infinity ? '' : ` At this rate it lasts ${lasting(level, seconds)}.`
+})
 
 function aboutLoad(n: LoadDef) {
   const parts = [n.jobs
@@ -67,6 +76,7 @@ const text = computed(() => {
         const { charge } = s.stores[n.id]!
         return `Holds ${charge.toFixed(charge < 10 ? 1 : 0)} of ${n.capacity} Ah. Charging takes ${n.charging} A, supplying gives ${n.supply} A.`
       }
+      case 'chiller': return `Holds ${Math.floor(s.stores[n.id]!.charge)} of ${n.capacity} l of coolant.${lasts.value} Making more takes ${n.charging} A, and stops once the tank is full.`
       case 'earth': return n.during ? `A crew works on this cable from ${timeOfDay(n.during[0])} to ${timeOfDay(n.during[1])}. Power from either side is then a dead short.` : 'A crew is working here and the cable is tied to earth. Sending power here is a dead short.'
       case 'selector': return 'Joins the common cable to one of the others.'
       case 'box': return box.value!.live ? 'Live. Open the switches on both sides before you lift the lid.' : box.value!.inspected ? box.value!.leaking ? 'Water is getting in here.' : box.value!.repaired ? 'Repaired and closed. It can go back into service.' : 'Dry inside, nothing wrong.' : 'Dead. You can lift the lid and look inside.'
@@ -77,6 +87,11 @@ const text = computed(() => {
     case 'switch': return 'Opens or closes the cable. It gives no protection.'
     case 'breaker': return device.value!.tripped ? 'Tripped. Press once to set it to off, and again to switch it on.' : `Trips above ${l.device.rating} A, at once on a short. Now ${amps.value} A.`
     case 'timer': return `Closes at ${timeOfDay(device.value!.from!)} and opens at ${timeOfDay(device.value!.from! + l.device.minutes)}.${movable.value ? ' Drag its bar in the plan, or move it here.' : ''}`
+    case 'cooler': {
+      const { cooling } = s.jackets[l.id]!
+      const cold = cooling ? ` Below ${icesBelow(l.capacity, cooling)} A this is too cold, and ${partLabel(level, l.device.ices)} freezes.` : ''
+      return `The cable takes ${capacityOf(level, s, l.id)} A now, and carries ${amps.value} A.${cold}${lasts.value}`
+    }
     case 'fuse': return `The cable takes ${l.capacity} A. Now ${amps.value} A.${above.value ? ` Fed through ${above.value}.` : ''}`
   }
   return ''
@@ -157,9 +172,9 @@ defineExpose({ focus })
         </button>
       </div>
 
-      <div v-else-if="node?.kind === 'store'" data-actions class="mt-3 flex flex-wrap gap-0.5" role="group" aria-label="What the bank does">
+      <div v-else-if="node?.kind === 'store' || node?.kind === 'chiller'" data-actions class="mt-3 flex flex-wrap gap-0.5" role="group" aria-label="What it does">
         <button
-          v-for="m in MODES"
+          v-for="m in modes"
           :key="m.mode"
           type="button"
           class="position"
@@ -167,6 +182,19 @@ defineExpose({ focus })
           @click="act({ type: 'mode', node: node.id, mode: m.mode })"
         >
           <UIcon v-if="state.stores[node.id]!.mode === m.mode" name="i-lucide-check" class="size-3.5" />{{ m.label }}
+        </button>
+      </div>
+
+      <div v-else-if="line?.device?.kind === 'cooler'" data-actions class="mt-3 flex flex-wrap gap-0.5" role="group" aria-label="Cooling">
+        <button
+          v-for="c in SETTINGS"
+          :key="c"
+          type="button"
+          class="position"
+          :aria-pressed="state.jackets[line.id]!.cooling === c"
+          @click="act({ type: 'cool', line: line.id, cooling: c })"
+        >
+          <UIcon v-if="state.jackets[line.id]!.cooling === c" name="i-lucide-check" class="size-3.5" />{{ COOLING[c].label }}, {{ line.capacity * COOLING[c].limit }} A
         </button>
       </div>
 

@@ -5,6 +5,7 @@ import { explainLoss } from '../composables/messages'
 import { useGame } from '../composables/useGame'
 import Fireworks from '../effects/fireworks/Fireworks.vue'
 import { numberOf } from '../levels'
+import { chillerOf } from '../sim/cooling'
 import { grade, timeOf } from '../sim/engine'
 import type { LevelDef } from '../sim/types'
 import DeskDialog from './DeskDialog.vue'
@@ -23,7 +24,8 @@ const onward = computed(() => props.next?.training ? 'Next training' : level.tra
 
 /** What the third lamp is for */
 const third = computed(() => {
-  const { waiting, ready } = level.clock ?? {}
+  const { waiting, ready, spare } = level.clock ?? {}
+  if (spare !== undefined) return { text: `At least ${spare} l of coolant left`, detail: `${Math.floor(state.value.stores[chillerOf(level)!.id]!.charge)} l` }
   if (waiting !== undefined) return { text: `Customers waited ${minutesLabel(waiting)} at most`, detail: minutesLabel(state.value.waited) }
   if (ready !== undefined) return { text: `Every job done by ${timeOfDay(ready)}`, detail: timeOfDay(state.value.readyAt!) }
   return { text: `Within ${clock(level.par)}`, detail: clock(time) }

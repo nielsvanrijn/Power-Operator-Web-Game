@@ -1,11 +1,12 @@
 import { computed, inject, onBeforeUnmount, onScopeDispose, provide, ref, type InjectionKey } from 'vue'
 import { minuteOf } from '../sim/clock'
+import { coolantLasts, chillerOf } from '../sim/cooling'
 import { apply, createState, DT, forecast, grade, lineRatio, oversized, step, timeOf } from '../sim/engine'
 import { currentStep } from '../sim/guide'
 import type { Action, LevelDef, SimEvent } from '../sim/types'
 import { lasting } from './clock'
 import { recordLoads, watchedLines, type LoadSegment } from './loadHistory'
-import { describe, lineLabel, type Message } from './messages'
+import { describe, lineLabel, partLabel, type Message } from './messages'
 import { hasTimers, loadStatus, nextMark } from './plan'
 import { progress, saveWin, startAttempt } from './progress'
 
@@ -21,7 +22,10 @@ const HURRY = 6
 /** Seconds before something happens at which that stops */
 const NOTICE = 3
 /** What ends it at once */
-const STOPS = new Set<SimEvent['type']>(['strike', 'trip', 'blow', 'source-trip', 'short', 'smoke', 'crew-soon', 'crew-out', 'full', 'empty'])
+const STOPS = new Set<SimEvent['type']>(['strike', 'trip', 'blow', 'source-trip', 'short', 'smoke', 'crew-soon', 'crew-out', 'full', 'empty', 'icing', 'frozen'])
+
+/** Seconds of coolant from which it is a fault */
+const COOLANT_LOW = 12
 
 const roundTime = (seconds: number) => Math.round(seconds * 10) / 10
 
@@ -166,6 +170,15 @@ export function createGame(level: LevelDef) {
       const water = Math.max(...Object.values(s.boxes).map(b => b.water))
       const damp = Object.values(s.boxes).some(b => b.leaking) || water > 0.02
       list.push({ id: 'water', label: 'Water', icon: 'i-lucide-droplets', detail: damp ? `${Math.round(water * 100)} % full` : undefined, lit: damp })
+    }
+    const jackets = level.lines.flatMap(l => l.device?.kind === 'cooler' ? [{ part: partLabel(level, l.device.ices), ...s.jackets[l.id]! }] : [])
+    const tank = chillerOf(level)
+    if (tank) {
+      const icy = jackets.filter(j => j.ice >= 0.05)
+      list.push({ id: 'ice', label: 'Ice', icon: 'i-lucide-snowflake', detail: icy.map(j => `${j.part} ${j.frozen ? 'frozen' : `${Math.round(j.ice * 100)} %`}`).join(', '), lit: icy.length > 0 })
+      const left = coolantLasts(level, s)
+      const none = !s.stores[tank.id]!.charge && jackets.some(j => j.cooling > 0)
+      list.push({ id: 'coolant', label: 'Coolant', icon: 'i-lucide-thermometer-snowflake', detail: none ? 'used up' : `${lasting(level, left)} left`, lit: none || left < COOLANT_LOW })
     }
     const dark = level.nodes.filter(n => n.kind === 'load' && n.battery && !s.loads[n.id]!.supplied).sort((a, b) => s.loads[a.id]!.battery - s.loads[b.id]!.battery)
     list.push({ id: 'battery', label: 'On battery', icon: 'i-lucide-battery-warning', detail: dark.map(n => `${n.label} ${lasting(level, s.loads[n.id]!.battery)}`).join(', '), lit: dark.length > 0 })

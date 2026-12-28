@@ -26,7 +26,7 @@ export function spreadOf(level: LevelDef, state: SimState): Share[] {
   }
 
   return level.nodes.flatMap((n) => {
-    const amps = n.kind === 'load' && state.loads[n.id]!.supplied ? demandOf(level, state, n) : n.kind === 'store' ? -state.feeds[n.id]! : 0
+    const amps = n.kind === 'load' && state.loads[n.id]!.supplied ? demandOf(level, state, n) : n.kind === 'store' || n.kind === 'chiller' ? -state.feeds[n.id]! : 0
     return amps > 0 ? [...mixAt(n.id)].map(([from, share]) => ({ from, to: n.id, amps: share * amps })) : []
   })
 }

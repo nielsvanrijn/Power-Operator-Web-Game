@@ -1,0 +1,47 @@
+import type { LevelDef } from '../../sim/types'
+
+export const cooling: LevelDef = {
+  id: 'cooling',
+  number: 11,
+  title: 'Cooling',
+  tagline: 'Cooling jacket, cold store, ice',
+  training: {
+    icon: 'i-lucide-snowflake',
+    guide: [
+      { target: { part: 'C1' }, title: 'A cooling jacket', text: 'This old cable takes 40 A. C1 is a jacket around it that holds coolant: the colder a cable, the more it can carry.' },
+      { target: { part: 'cold-store' }, title: 'Make coolant', text: 'The cold store has only a little left. Press it, so it makes more. That takes 10 A.', still: true, until: [{ kind: 'mode', node: 'cold-store', mode: 'charge' }, { kind: 'charged', node: 'cold-store', amount: 30 }] },
+      { target: { part: 'cold-store' }, title: 'The tank fills up', text: 'Wait until there is enough. When the tank is full it stops by itself.', until: [{ kind: 'charged', node: 'cold-store', amount: 30 }] },
+      { target: { part: 'C1' }, title: 'Full cooling', text: 'Press C1 twice: once for low, once more for full. The cable then takes 60 A instead of 40.', still: true, until: [{ kind: 'cooled', line: 'C1', cooling: 2 }, { kind: 'closed', line: 'S1' }] },
+      { target: { part: 'S1' }, title: 'Too cold', text: 'There is only 30 A in the cable, and that hardly warms it. Ice creeps along to S1.', until: [{ kind: 'frozen', part: 'S1' }, { kind: 'closed', line: 'S1' }] },
+      { target: { panel: 'faults' }, title: 'S1 is frozen', text: 'A frozen switch does not move, and nor does a frozen junction. Ice shows up here before it gets that far.', when: { kind: 'frozen', part: 'S1' } },
+      { target: { part: 'C1' }, title: 'Let it thaw', text: 'Press C1 once more, to off. The current warms the cable again.', when: { kind: 'frozen', part: 'S1' }, still: true, until: [{ kind: 'cooled', line: 'C1', cooling: 0 }] },
+      { target: { part: 'S1' }, title: 'Wait for the ice to go', text: 'The more current, the faster it thaws.', until: [{ kind: 'thawed', part: 'S1' }] },
+      { target: { part: 'S1' }, title: 'First the load', text: 'S1 moves again. Close it for the school. That makes 55 A, too much for a warm cable.', still: true, until: [{ kind: 'closed', line: 'S1' }] },
+      { target: { part: 'C1' }, title: 'Then the cold', text: 'Press C1 twice, to full. With this much current in it the cable stays free of ice.', still: true, until: [{ kind: 'cooled', line: 'C1', cooling: 2 }] },
+      { target: { panel: 'order' }, title: 'Hold it stable', text: 'Keep it that way until the bar is full.', until: [{ kind: 'won' }] },
+    ],
+    learned: ['A cooled cable carries more: low 1¼ times, full 1½ times', 'Cooling costs coolant, and the cold store needs power to make it', 'Too cold for its load, a cable freezes the switch beside it'],
+  },
+  briefing: [],
+  objectives: [{ kind: 'supply', load: 'town' }, { kind: 'supply', load: 'school' }],
+  hints: ['Town and school together are too much for the cable without cooling.', 'Close S1 while it is free of ice, then set C1 to full.'],
+  size: { wide: [12, 5.8], tall: [6, 9.2] },
+  nodes: [
+    { id: 'intake', kind: 'source', label: 'Intake', capacity: 100, at: { wide: [1.05, 2.9], tall: [3, 0.8] } },
+    { id: 'hub', kind: 'bus', label: 'Hub', at: { wide: [3.96, 2.9], tall: [3, 2.6] } },
+    { id: 'bus-a', kind: 'bus', label: 'A', at: { wide: [7.93, 2.9], tall: [3, 5.4] } },
+    { id: 'cold-store', kind: 'chiller', label: 'Cold store', capacity: 90, initial: 5, charging: 10, makes: 5, at: { wide: [3.96, 4.9], tall: [4.93, 2.6] } },
+    { id: 'town', kind: 'load', label: 'Town', icon: 'i-lucide-building-2', demand: 30, at: { wide: [10.87, 1.6], tall: [1.1, 8.2] } },
+    { id: 'school', kind: 'load', label: 'School', icon: 'i-lucide-school', demand: 25, at: { wide: [10.87, 4.2], tall: [4.9, 8.2] } },
+  ],
+  lines: [
+    { id: 'main', from: 'intake', to: 'hub', capacity: 100, tone: 'blue', device: { kind: 'breaker', label: 'Main', rating: 80, closed: true } },
+    { id: 'C1', from: 'hub', to: 'bus-a', capacity: 40, device: { kind: 'cooler', label: 'C1', ices: 'S1' }, deviceAt: { wide: 0.287, tall: 0.31 }, meterAt: { wide: 0.747, tall: 0.74 } },
+    { id: 'store-feed', from: 'hub', to: 'cold-store', capacity: 63 },
+    { id: 'town-feed', from: 'bus-a', to: 'town', capacity: 63, via: { wide: [[7.93, 1.6]], tall: [[1.1, 5.4]] } },
+    { id: 'S1', from: 'bus-a', to: 'school', capacity: 63, device: { kind: 'switch', label: 'S1', closed: false }, via: { wide: [[7.93, 4.2]], tall: [[4.9, 5.4]] }, deviceAt: { wide: 0.67, tall: 0.72 } },
+  ],
+  hold: 4,
+  par: 600,
+  allowedTrips: 99,
+}

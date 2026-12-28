@@ -5,7 +5,7 @@ import { stamp } from '../composables/clock'
 import { watchedLines, type LoadSegment } from '../composables/loadHistory'
 import { toneColor } from '../composables/parts'
 import { useGame } from '../composables/useGame'
-import { lineRatio, timeOf } from '../sim/engine'
+import { limitOf, lineRatio, timeOf } from '../sim/engine'
 import { secondsAt } from '../sim/clock'
 import { traceFeeds } from '../sim/feed'
 import DayPlan from './DayPlan.vue'
@@ -45,7 +45,7 @@ const ticks = computed(() => {
 
 const rows = computed(() => lines.map((l, i) => {
   const device = state.value.devices[l.id]!
-  const limit = Math.min(l.capacity, device.rating ?? Infinity)
+  const limit = Math.round(limitOf(level, state.value, l.id))
   return {
     id: l.id,
     i,

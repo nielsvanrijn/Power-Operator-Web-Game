@@ -7,6 +7,7 @@ import { hotMap, surgesOf, type HotMap, type Surges } from '../composables/surge
 import { stamp } from '../composables/clock'
 import { nextMark } from '../composables/plan'
 import { useGame } from '../composables/useGame'
+import { capacityOf } from '../sim/cooling'
 import { traceFeeds } from '../sim/feed'
 import type { LayoutName, LineDef } from '../sim/types'
 import BoardPart from './BoardPart.vue'
@@ -152,7 +153,7 @@ function onKeydown(e: KeyboardEvent) {
           <circle v-for="(p, i) in ports" :key="i" :cx="p.x" :cy="p.y" r="3.25" class="port" :style="{ stroke: p.hot ? p.color : undefined, fill: p.hot ? p.color : undefined, transitionDelay: p.hot ? `${p.delay}s` : undefined }" />
         </svg>
         <div v-for="m in meters" :key="m.line.id" class="absolute flex -translate-1/2" :style="px(m.at)" :data-meter="m.line.id">
-          <CableMeter :line="state.lines[m.line.id]!" :capacity="m.line.capacity" :color="lineColor(m.line)" />
+          <CableMeter :line="state.lines[m.line.id]!" :capacity="capacityOf(level, state, m.line.id)" :color="lineColor(m.line)" />
         </div>
       </div>
     </div>

@@ -123,6 +123,10 @@ function balance(level: LevelDef, state: SimState, island: NodeId[], drawn: Reco
       if (feeds[n.id]! < 0) demand -= feeds[n.id]!
       else offered += feeds[n.id]!
     }
+    if (n.kind === 'chiller' && state.stores[n.id]!.mode === 'charge') {
+      feeds[n.id] = -n.charging
+      demand += n.charging
+    }
   }
   if (offered <= demand) return
   for (const id of island) if (feeds[id]! > 0) feeds[id]! *= demand / offered

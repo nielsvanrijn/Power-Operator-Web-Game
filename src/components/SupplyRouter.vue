@@ -19,7 +19,7 @@ const NAMES = 158
 const TAIL = 36
 
 const feeds = computed(() => traceFeeds(level, state.value).nodes)
-const isCustomer = (n: NodeDef) => n.kind === 'load' || n.kind === 'store'
+const isCustomer = (n: NodeDef) => n.kind === 'load' || n.kind === 'store' || n.kind === 'chiller'
 const customers = level.nodes.filter(isCustomer)
 const origins = level.nodes.filter(n => n.kind === 'source' || n.kind === 'renewable' || n.kind === 'store')
 const mixed = origins.length > 1
@@ -27,9 +27,9 @@ const mixed = origins.length > 1
 const LANE = Math.max(27, mixed ? (origins.length * 36 - TOP * 2) / Math.max(1, customers.length - 1) : 0)
 const items = computed(() => customers.flatMap((n) => {
   const color = toneColor(feeds.value.get(n.id))
-  if (n.kind === 'store') {
+  if (n.kind === 'store' || n.kind === 'chiller') {
     const amps = Math.max(0, -state.value.feeds[n.id]!)
-    return [{ id: n.id, label: n.label, icon: 'i-lucide-battery-charging', demand: amps, on: amps > 0, wanted: false, met: false, color }]
+    return [{ id: n.id, label: n.label, icon: n.kind === 'store' ? 'i-lucide-battery-charging' : 'i-lucide-thermometer-snowflake', demand: amps, on: amps > 0, wanted: false, met: false, color }]
   }
   if (n.kind !== 'load') return []
   const goal = level.objectives.find(o => (o.kind === 'supply' || o.kind === 'jobs') && o.load === n.id)

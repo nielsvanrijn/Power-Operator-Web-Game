@@ -11,12 +11,13 @@ export function nodeSize(node: NodeDef, layout: LayoutName): [number, number] {
     case 'box': return tall ? [106, 64] : [126, 64]
     case 'earth': return tall ? [102, 44] : [126, 44]
     case 'renewable': return tall ? [94, 60] : [112, 52]
-    case 'store': return tall ? [98, 62] : [132, 52]
+    case 'store':
+    case 'chiller': return tall ? [98, 62] : [132, 52]
   }
 }
 
 export function deviceSize(kind: DeviceDef['kind']): [number, number] {
-  return { breaker: [92, 46], switch: [90, 36], fuse: [88, 46], timer: [100, 46] }[kind] as [number, number]
+  return { breaker: [92, 46], switch: [90, 36], fuse: [88, 46], timer: [100, 46], cooler: [100, 46] }[kind] as [number, number]
 }
 
 export const METER_SIZE = [84, 29] as const

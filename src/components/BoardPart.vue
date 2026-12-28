@@ -7,9 +7,11 @@ import { useGame, useGameEvent } from '../composables/useGame'
 import { leaves } from '../composables/geometry'
 import ElectricSparks from '../effects/electric-sparks/ElectricSparks.vue'
 import type { SparksPreset } from '../effects/electric-sparks/useSparks'
+import Frost from '../effects/frost/Frost.vue'
 import WaterSplash from '../effects/water-splash/WaterSplash.vue'
+import { capacityOf, COOLING, isFrozen, jacketAt } from '../sim/cooling'
 import { lineRatio, oversized } from '../sim/engine'
-import type { LayoutName, LineDef, NodeDef, StoreMode } from '../sim/types'
+import type { Cooling, LayoutName, LineDef, NodeDef, StoreMode } from '../sim/types'
 import DeviceChip from './DeviceChip.vue'
 import NodeCard from './NodeCard.vue'
 
@@ -28,6 +30,16 @@ const over = computed(() => {
   const def = props.line?.device
   return def?.kind === 'timer' && minuteOf(level, state.value) >= device.value!.from! + def.minutes
 })
+const frost = useTemplateRef<InstanceType<typeof Frost>>('frost')
+const jacket = computed(() => props.line && state.value.jackets[props.line.id])
+const frozen = computed(() => isFrozen(level, state.value, id.value))
+/** The jacket that can freeze this part */
+const threat = jacketAt(level, id.value)?.id
+const wrapper = props.node?.kind === 'box'
+  ? { is: WaterSplash, ref: 'water', props: { target: '.part', color: 'var(--ui-info)' } }
+  : threat || jacket.value ? { is: Frost, ref: 'frost', props: { target: '.part', hold: true, spread: 60, intensity: 0.8 } } : { is: 'span', ref: undefined, props: {} }
+/** In steps, so the effect is not disturbed all the time */
+const chill = computed(() => threat ? Math.round(state.value.jackets[threat]!.ice * 10) / 10 : (jacket.value?.cooling ?? 0) * 0.2)
 const isSelected = computed(() => selected.value?.kind === kind.value && selected.value.id === id.value)
 
 const label = computed(() => {
@@ -35,7 +47,8 @@ const label = computed(() => {
   if (props.line) {
     const def = props.line.device!
     const d = device.value!
-    if (def.kind === 'switch') return `Switch ${def.label}, ${d.closed ? 'closed' : 'open'}`
+    if (def.kind === 'cooler') return `Cooling jacket ${def.label}, ${COOLING[jacket.value!.cooling].label}, cable takes ${capacityOf(level, s, props.line.id)} amps. Press to change`
+    if (def.kind === 'switch') return `Switch ${def.label}, ${d.closed ? 'closed' : 'open'}${frozen.value ? ', frozen' : ''}`
     if (def.kind === 'timer') return `Timer ${def.label}, ${over.value ? 'done, started' : d.closed ? 'closed, started' : 'open, starts'} at ${timeOfDay(d.from!)} for ${minutesLabel(def.minutes)}`
     if (def.kind === 'breaker') return `Breaker ${def.label}, ${d.tripped ? 'tripped' : d.closed ? 'on' : 'off'}, ${Math.round(flow.value)} of ${def.rating} amps`
     return `Fuse holder ${def.label}, ${d.rating === null ? 'empty' : d.blown ? 'blown' : `${d.rating} amp fuse`}, cable takes ${props.line.capacity} amps. Choose a fuse`
@@ -43,7 +56,7 @@ const label = computed(() => {
   const n = props.node!
   switch (n.kind) {
     case 'source': return `${n.label}, source, ${s.sources[n.id]!.tripped ? 'tripped' : `${Math.round(s.sources[n.id]!.output)} of ${n.capacity} amps`}`
-    case 'selector': return `Junction ${n.label}, set to ${n.portLabels[s.selectors[n.id]!]}. Press to turn`
+    case 'selector': return `Junction ${n.label}, set to ${n.portLabels[s.selectors[n.id]!]}. ${frozen.value ? 'Frozen' : 'Press to turn'}`
     case 'load': return n.jobs || n.profile ? `${n.label}, ${loadStatus(level, s, n).text}` : `${n.label}, needs ${n.demand} amps, ${s.loads[n.id]!.supplied ? 'has power' : 'no power'}`
     case 'box': {
       const b = s.boxes[n.id]!
@@ -52,6 +65,7 @@ const label = computed(() => {
     case 'earth': return n.during ? `${n.label}, needs a dead cable from ${timeOfDay(n.during[0])} to ${timeOfDay(n.during[1])}` : `${n.label}, earthed work site, keep it dead`
     case 'renewable': return `${n.label}, gives ${Math.round(s.feeds[n.id]!)} amps`
     case 'store': return `${n.label}, ${Math.round(s.stores[n.id]!.charge / n.capacity * 100)} percent full, set to ${s.stores[n.id]!.mode}. Press to change`
+    case 'chiller': return `${n.label}, ${Math.floor(s.stores[n.id]!.charge)} of ${n.capacity} litres of coolant, ${s.stores[n.id]!.mode === 'rest' ? 'resting' : 'making more'}. Press to change`
     default: return `Busbar ${n.label}`
   }
 })
@@ -68,12 +82,19 @@ function after(seconds: number, run: () => void) {
   later.add(id)
 }
 
+/** Stuck ice gives a little and stays */
+function knock() {
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) frost.value?.$el.animate(['0', '-2px', '1.5px', '-1px', '0'].map(translate => ({ translate })), { duration: 240 })
+}
+
 function press(e: MouseEvent) {
   select({ kind: kind.value, id: id.value })
   const def = props.line?.device
-  if (def && def.kind !== 'fuse' && def.kind !== 'timer') {
+  if (frozen.value) knock()
+  if (def?.kind === 'cooler') act({ type: 'cool', line: props.line!.id, cooling: (jacket.value!.cooling + 1) % 3 as Cooling })
+  else if (def && def.kind !== 'fuse' && def.kind !== 'timer') {
     const carried = flow.value > 0
-    act({ type: 'toggle', line: props.line!.id })
+    if (!act({ type: 'toggle', line: props.line!.id })) return
     const d = device.value!
     if (d.closed && flow.value > 0) {
       spark(def.kind === 'breaker' ? 'burst' : 'zap', 1.1)
@@ -94,12 +115,17 @@ function press(e: MouseEvent) {
     act({ type: 'mode', node: props.node.id, mode: NEXT_MODE[mode] })
     if (state.value.feeds[props.node.id]) spark('zap', 0.9, 'var(--pw-lime)')
   }
+  else if (props.node?.kind === 'chiller') {
+    const { mode } = state.value.stores[props.node.id]!
+    act({ type: 'mode', node: props.node.id, mode: mode === 'rest' ? 'charge' : 'rest' })
+    if (state.value.feeds[props.node.id]) spark('zap', 0.9, 'var(--pw-ice)')
+  }
   // Enter and Space arrive as a click without a pointer
   else if (e.detail === 0 && (def || props.node?.kind === 'box')) emit('inspect')
 }
 
 useGameEvent((e) => {
-  const mine = ('line' in e && e.line === props.line?.id) || ('node' in e && e.node === props.node?.id)
+  const mine = ('line' in e && e.line === props.line?.id) || ('node' in e && e.node === props.node?.id) || ('part' in e && e.part === id.value)
   if (!mine) return
   // Power arriving runs round the edge of the card in the feeder's colour, which is known after the render
   if (e.type === 'supplied') nextTick(() => after(props.delay ?? 0, () => spark('trace', 1.2, props.color)))
@@ -112,6 +138,8 @@ useGameEvent((e) => {
   // An unopened box keeps its secret; the breaker shows the arc instead
   if (e.type === 'short' && state.value.boxes[e.node]?.inspected !== false)
     sparks.value?.trigger(undefined, { preset: 'trace', color: 'var(--ui-error)', intensity: 1.4 })
+  if (e.type === 'frozen') frost.value?.trigger(undefined, { preset: 'freeze' })
+  if (e.type === 'thawed') frost.value?.trigger(undefined, { preset: 'shatter' })
   if (e.type === 'starting') spark('burst', 0.9, 'var(--ui-warning)')
   if (e.type === 'served') spark('trace', 0.8, 'var(--ui-success)')
   if (e.type === 'timer' && device.value!.closed) spark('tick', 1)
@@ -183,7 +211,7 @@ onBeforeUnmount(() => {
 
 <template>
   <ElectricSparks ref="sparks" :target="'.part'">
-    <component :is="node?.kind === 'box' ? WaterSplash : 'span'" :ref="node?.kind === 'box' ? 'water' : undefined" class="inline-flex" v-bind="node?.kind === 'box' ? { target: '.part', color: 'var(--ui-info)' } : {}">
+    <component :is="wrapper.is" :ref="wrapper.ref" class="inline-flex" v-bind="wrapper.ref === 'frost' ? { ...wrapper.props, chill } : wrapper.props">
       <button
         type="button"
         class="part block cursor-pointer select-none"
@@ -191,10 +219,10 @@ onBeforeUnmount(() => {
         :data-part="id"
         :data-selected="isSelected"
         :aria-label="label"
-        :aria-pressed="line && line.device!.kind !== 'fuse' && line.device!.kind !== 'timer' ? device!.closed : undefined"
+        :aria-pressed="line && line.device!.kind !== 'fuse' && line.device!.kind !== 'timer' && line.device!.kind !== 'cooler' ? device!.closed : undefined"
         @click="press"
       >
-        <DeviceChip v-if="line" :def="line.device!" :device="device!" :load="flow" :live="state.lines[line.id]!.live" :oversized="oversized(level, state, line.id)" :color="color" :over="over" />
+        <DeviceChip v-if="line" :def="line.device!" :device="device!" :load="flow" :live="state.lines[line.id]!.live" :oversized="oversized(level, state, line.id)" :color="color" :over="over" :frozen="frozen" :cooling="jacket?.cooling" :limit="capacityOf(level, state, line.id)" />
         <NodeCard v-else :node="node!" :layout="layout" :color="color" />
       </button>
     </component>

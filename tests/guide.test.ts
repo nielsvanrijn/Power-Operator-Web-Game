@@ -18,6 +18,7 @@ function follow(level: LevelDef, state: SimState, goal: Goal): string | undefine
     case 'inspected': apply(level, state, { type: 'inspect', node: goal.node }); return goal.node
     case 'repaired': wait(() => apply(level, state, { type: 'repair', node: goal.node }).ok); return goal.node
     case 'mode': apply(level, state, { type: 'mode', node: goal.node, mode: goal.mode }); return goal.node
+    case 'cooled': apply(level, state, { type: 'cool', line: goal.line, cooling: goal.cooling }); return goal.line
     case 'apart': apply(level, state, { type: 'program', line: goal.lines[1], from: 24 * 60 }); return
     default: wait(() => reached(goal, level, state))
   }

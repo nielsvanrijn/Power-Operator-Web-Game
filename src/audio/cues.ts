@@ -171,6 +171,25 @@ export const CUES = {
     tone(c, o, { at, freq: 38, to: 104, length: 2.4, attack: 0.15, gain: 0.2, type: 'sawtooth', lowpass: 520 })
     hiss(c, o, { at, freq: 240, to: 900, length: 2, attack: 0.4, gain: 0.08 })
   },
+  /** Coolant let into a jacket */
+  'valve': (c, o, { at }) => {
+    click(c, o, at, 0.2, 1800)
+    hiss(c, o, { at: at + 0.03, freq: 5200, to: 2600, q: 0.6, length: 0.5, attack: 0.06, gain: 0.1 })
+  },
+  /** Thin ice ticking as it grows */
+  'frost': (c, o, { at }) => {
+    for (const [t, f] of [[0, 4300], [0.09, 5200], [0.15, 3900], [0.27, 6100], [0.4, 4700]] as const) hiss(c, o, { at: at + t, freq: f, q: 9, length: 0.02, gain: 0.5 })
+  },
+  'freeze': (c, o, { at }) => {
+    hiss(c, o, { at, freq: 2200, to: 7400, q: 3, length: 0.5, attack: 0.12, gain: 0.2 })
+    crackle(c, o, at, 0.5, 40, 0.4)
+    tone(c, o, { at: at + 0.42, freq: 260, to: 120, length: 0.14, gain: 0.3 })
+  },
+  /** The ice breaks and falls off */
+  'thaw': (c, o, { at }) => {
+    crackle(c, o, at, 0.3, 50, 0.4)
+    for (const [i, f] of [2637, 3520, 3136, 4186, 3729].entries()) tone(c, o, { at: at + 0.3 + i * 0.05, freq: f, length: 0.22, gain: 0.05 })
+  },
   'lid': (c, o, { at }) => {
     click(c, o, at, 0.3, 1500)
     hiss(c, o, { at: at + 0.03, freq: 700, to: 1500, length: 0.12, attack: 0.03, gain: 0.26 })
