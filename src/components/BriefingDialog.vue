@@ -17,7 +17,7 @@ const emit = defineEmits<{ start: [], leave: [] }>()
       <p class="mt-1 text-[13px]/5.5 text-default">{{ level.lesson.text }}</p>
     </div>
     <p v-if="level.number === 1" class="mt-4 text-xs/5 text-muted">
-      Press a part to work it. With the keyboard: Tab or arrow keys to move over the board, Enter to press, P to pause.
+      Press a part to work it. With the keyboard: Tab or arrow keys to move over the board, Enter to press, P to pause, M for sound.
     </p>
     <div class="mt-6 flex flex-wrap gap-2">
       <UButton label="Start the shift" icon="i-lucide-play" size="lg" color="neutral" autofocus @click="emit('start')" />

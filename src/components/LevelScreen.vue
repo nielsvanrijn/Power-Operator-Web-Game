@@ -3,6 +3,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from
 import { clock } from '../composables/clock'
 import { progress } from '../composables/progress'
 import { createGame, provideGame } from '../composables/useGame'
+import { useSound } from '../composables/useSound'
 import { timeOf } from '../sim/engine'
 import type { LevelDef } from '../sim/types'
 import BriefingDialog from './BriefingDialog.vue'
@@ -19,6 +20,7 @@ const emit = defineEmits<{ leave: [], next: [] }>()
 
 const game = createGame(props.level)
 provideGame(game)
+useSound(game)
 const { state, phase, start, togglePause } = game
 
 const inspector = useTemplateRef<InstanceType<typeof InspectorPanel>>('inspector')
@@ -81,12 +83,12 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="level relative mx-auto flex min-h-dvh max-w-400 flex-col gap-2.5 overflow-clip p-2.5 sm:p-3.5 min-[1200px]:h-dvh min-[1200px]:min-h-190">
-    <header class="flex items-center gap-1 sm:gap-1.5">
+    <header class="flex items-center sm:gap-1.5">
       <UButton icon="i-lucide-arrow-left" color="neutral" variant="ghost" aria-label="Back to the desk" @click="emit('leave')" />
       <h1 class="min-w-0 truncate text-[15px] leading-6 font-medium text-highlighted">
         {{ level.title }}
       </h1>
-      <span class="ml-auto flex items-center gap-1 rounded-lg sm:gap-1.5" data-guide="clock">
+      <span class="ml-auto flex items-center rounded-lg sm:gap-1.5" data-guide="clock">
         <span class="min-w-12 pr-1 text-right text-[15px] font-medium tabular-nums text-highlighted" role="timer" :aria-label="`Shift time ${clock(timeOf(state))}`">{{ clock(timeOf(state)) }}</span>
         <UButton
           :label="progress.relaxed ? '½×' : '1×'"
@@ -108,6 +110,15 @@ onBeforeUnmount(() => {
           @click="togglePause"
         />
       </span>
+      <UButton
+        :icon="progress.sound ? 'i-lucide-volume-2' : 'i-lucide-volume-x'"
+        color="neutral"
+        variant="ghost"
+        :aria-pressed="progress.sound"
+        aria-label="Sound"
+        :title="progress.sound ? 'Sound off (M)' : 'Sound on (M)'"
+        @click="progress.sound = !progress.sound"
+      />
       <UButton icon="i-lucide-rotate-ccw" color="neutral" variant="ghost" aria-label="Restart the shift" title="Restart the shift" @click="restart" />
     </header>
 

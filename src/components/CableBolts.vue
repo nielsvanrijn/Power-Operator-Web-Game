@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
+import { play } from '../audio/player'
 import { createBolts, type BoltOptions } from '../composables/bolts'
 import { splitFree, toD, type Scale } from '../composables/geometry'
 import { toneColor } from '../composables/parts'
@@ -8,7 +9,7 @@ import { useGame, useGameEvent } from '../composables/useGame'
 import { lineRatio } from '../sim/engine'
 import { traceFeeds } from '../sim/feed'
 import { conducts } from '../sim/network'
-import type { LayoutName, LineId } from '../sim/types'
+import type { LayoutName, LineDef, LineId } from '../sim/types'
 
 const props = defineProps<{ layout: LayoutName, scale: Scale, surges: Surges, hot: HotMap }>()
 const { level, state, phase } = useGame()
@@ -95,11 +96,17 @@ useGameEvent((e) => {
   if (e.type === 'won') run(surgesOf(level, props.layout, props.scale, {}, hotMap(state.value)), { stray: 6, width: 1.8, fade: 0.5 })
 })
 
+/** Middle between the two ends of a cable, -1 to 1 */
+const panOf = (l: LineDef) => {
+  const x = (id: string) => level.nodes.find(n => n.id === id)!.at[props.layout][0]
+  return ((x(l.from) + x(l.to)) / level.size[props.layout][0] - 1) * 0.7
+}
+
 // Loaded cables crackle: more load, more often. Above the limit it does not stop
 let timer: ReturnType<typeof setTimeout> | undefined
 function crackle() {
   timer = setTimeout(crackle, 130 + Math.random() * 120)
-  if (phase.value !== 'running' || document.hidden || calm()) return
+  if (phase.value !== 'running' || document.hidden) return
   const feeds = traceFeeds(level, state.value).lines
   for (const l of level.lines) {
     const { flow } = state.value.lines[l.id]!
@@ -108,6 +115,8 @@ function crackle() {
     const over = ratio > 1.000001
     if (Math.random() > (over ? 0.75 : 0.015 + 0.075 * ratio ** 2)) continue
     const half = Math.random() < 0.5 ? 0 : 1
+    play('snap', { force: over ? 0.7 : 0.2 + 0.2 * ratio, pan: panOf(l) })
+    if (calm()) continue
     along(l.id, half, over ? 'var(--ui-warning)' : toneColor(feeds[l.id]![half]), {
       reverse: flow < 0, tail: over ? 90 : 55, travel: 0.22 + Math.random() * 0.16, fade: 0.14, stray: over ? 7 : 4, width: over ? 1.4 : 1, alpha: over ? 0.9 : 0.75,
     })

@@ -63,6 +63,24 @@ The simulation runs in fixed steps of 0.1 s, uses no random numbers and no wall-
 
 Every effect repeats something the board also says in text, shape and icon. Frost is reserved for coolant levels. Starlight, psychic force and sand have no meaning on a grid, so they stay out.
 
+## What the sounds mean
+
+All sound is generated in the browser, there are no recordings. Like the effects, a sound always repeats something the board shows, so the game is complete without it.
+
+| Sound | Meaning |
+| --- | --- |
+| Clicks, clacks and a heavier thunk | your hand on a switch, junction, fuse or breaker |
+| Hum | the mains; fuller with more load |
+| Rough buzz over the hum | something is above its limit, right now |
+| Rising rush | power flowing into dead cables |
+| Snaps | a loaded cable; faster when overloaded |
+| Rising or falling notes | customers gaining or losing power, one note each |
+| Bang | a short; its direction stays out of it while the box is unopened |
+| Two beeps, three beeps | a cable smokes, a cable burns |
+| Drip | water in a junction box |
+
+Sound comes from the side of the screen where it happens, starts with the first press, and can be switched off anywhere.
+
 ## Look
 
 A quiet, modern control room in the style of the agent components from `ui-vue`: dark cards with thin edges, small type and rounded cable runs. Colour is reserved for electricity and trouble.
@@ -115,4 +133,4 @@ In the shifts each level introduces one idea and combines it with the previous o
 
 ## Outside the first version
 
-Sound, a level editor, more effects and online scores. The level format is plain data, so an editor or generator can come later without changing the simulation.
+A level editor, more effects and online scores. The level format is plain data, so an editor or generator can come later without changing the simulation.

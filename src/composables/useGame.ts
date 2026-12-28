@@ -24,6 +24,7 @@ export function createGame(level: LevelDef) {
   const loads = ref<LoadSegment[]>([])
   const trips = ref<{ line: string, at: number }[]>([])
   const listeners = new Set<(e: SimEvent) => void>()
+  const hands = new Set<(action: Action, ok: boolean) => void>()
   let entry = 0
 
   const steps = level.training?.guide ?? []
@@ -52,6 +53,7 @@ export function createGame(level: LevelDef) {
     if (phase.value !== 'running' && phase.value !== 'paused') return false
     const result = apply(level, state.value, action)
     refusal.value = result.ok ? undefined : result.reason
+    hands.forEach(run => run(action, result.ok))
     flush()
     return result.ok
   }
@@ -148,6 +150,11 @@ export function createGame(level: LevelDef) {
     on(run: (e: SimEvent) => void) {
       listeners.add(run)
       return () => listeners.delete(run)
+    },
+    /** Runs right after the player did something, before the events it caused */
+    onAction(run: (action: Action, ok: boolean) => void) {
+      hands.add(run)
+      return () => hands.delete(run)
     },
   }
 }

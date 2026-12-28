@@ -1,12 +1,12 @@
 import { reactive, watch } from 'vue'
 
 export interface LevelRecord { lamps: number, time: number, attempts: number }
-interface Saved { levels: Record<string, LevelRecord>, desk: boolean, relaxed: boolean }
+interface Saved { levels: Record<string, LevelRecord>, desk: boolean, relaxed: boolean, sound: boolean }
 
 const KEY = 'power-operator:v1'
 
 function load(): Saved {
-  const empty: Saved = { levels: {}, desk: false, relaxed: false }
+  const empty: Saved = { levels: {}, desk: false, relaxed: false, sound: true }
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Saved>
     return { ...empty, ...saved, levels: { ...saved.levels } }

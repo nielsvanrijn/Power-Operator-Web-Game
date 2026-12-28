@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, useTemplateRef } from 'vue'
+import { play } from '../audio/player'
 import { clock } from '../composables/clock'
 import { clearProgress, progress } from '../composables/progress'
 import ElectricSparks from '../effects/electric-sparks/ElectricSparks.vue'
@@ -14,6 +15,8 @@ const shifts = useTemplateRef<InstanceType<typeof ElectricSparks>[]>('shifts')
 
 function flip() {
   progress.desk = !progress.desk
+  play(progress.desk ? 'breaker-on' : 'breaker-off')
+  play(progress.desk ? 'surge' : 'arc', { delay: 0.04, force: 0.8 })
   sparks.value?.trigger(undefined, { preset: progress.desk ? 'burst' : 'fizzle', intensity: 1.2 })
   // The power reaches the boards one after another
   if (progress.desk) shifts.value?.forEach((s, i) => setTimeout(() => s.trigger(undefined, { preset: 'trace', intensity: 0.8 }), 180 + i * 160))
@@ -92,7 +95,10 @@ const started = computed(() => Object.keys(progress.levels).length > 0)
     </main>
 
     <footer class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-      <USwitch v-model="progress.relaxed" label="Half speed" description="Gives you twice the time for everything." />
+      <div class="flex flex-wrap gap-x-10 gap-y-3">
+        <USwitch v-model="progress.sound" label="Sound" description="Press M to turn it on or off anywhere." />
+        <USwitch v-model="progress.relaxed" label="Half speed" description="Gives you twice the time for everything." />
+      </div>
       <HoldButton v-if="started" label="Hold to clear progress" confirmed-label="Progress cleared" confirmed-text="Progress cleared" icon="i-lucide-eraser" size="sm" color="neutral" variant="ghost" @confirm="clearProgress" />
     </footer>
   </div>
